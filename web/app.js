@@ -673,20 +673,28 @@ function renderTasksView() {
   body.innerHTML = html;
 
   // 交互
+  // 跳任务：先开详情＋切回地图视图，等地图真正可见后再定位（focusTask 里可能要先 openMap 换图）
+  const goTask = (id) => {
+    setView("map");
+    setTimeout(async () => {
+      try {
+        await focusTask(id);       // 可能要换图，openMap 内部会 closeDetail
+      } finally {
+        openDetail(id);            // 定位完再弹详情，保证不被切图的 closeDetail 关掉
+      }
+    }, 120);
+  };
+
   body.querySelectorAll("[data-act]").forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
       const id = b.dataset.id;
-      if (b.dataset.act === "focus") { focusTask(id); setView("map"); }
-      if (b.dataset.act === "done") { toggleTask(id, true); }
+      if (b.dataset.act === "focus") goTask(id);
+      if (b.dataset.act === "done") toggleTask(id, true);
     };
   });
   body.querySelectorAll(".tv-card").forEach((c) => {
-    c.onclick = () => {
-      openDetail(c.dataset.id);
-      focusTask(c.dataset.id);
-      setView("map");
-    };
+    c.onclick = () => goTask(c.dataset.id);
   });
   body.querySelectorAll('.tv-row input[type=checkbox]').forEach((cb) => {
     cb.onclick = (e) => {
@@ -697,9 +705,7 @@ function renderTasksView() {
   body.querySelectorAll(".tv-row").forEach((r) => {
     r.onclick = (e) => {
       if (e.target.tagName === "INPUT") return;
-      openDetail(r.dataset.id);
-      focusTask(r.dataset.id);
-      setView("map");
+      goTask(r.dataset.id);
     };
   });
 }
