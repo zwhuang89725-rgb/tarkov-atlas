@@ -18,4 +18,5 @@ contextBridge.exposeInMainWorld("atlas", {
   getLogEnv: () => ipcRenderer.invoke("log-env"),
   pickLogDir: () => ipcRenderer.invoke("pick-log-dir"),
   rescanLogs: () => ipcRenderer.invoke("rescan-logs"),
+  resetTaskProgress: () => ipcRenderer.invoke("reset-task-progress"),
 });

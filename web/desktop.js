@@ -394,6 +394,7 @@
         <div id="ts-feed" class="loc-status"></div>
         <div class="loc-btns">
           <button id="ts-auto" class="chip ${auto ? "on" : ""}">自动勾选</button>
+          <button id="ts-reset" class="chip">重置任务进度</button>
           <button id="ts-undo" class="chip">撤销自动勾选</button>
           <button id="ts-rescan" class="chip">重扫</button>
           <button id="ts-pick" class="chip">换目录</button>
@@ -409,6 +410,22 @@
           if (deferred.length) { const d = deferred; deferred = []; applyEvents(d); }
         }
       };
+      $("ts-reset").onclick = async () => {
+        if (!confirm("清空本地的任务进度（完成 / 进行中）？\n转生后用这个：重置后只统计此刻之后的任务事件，游戏数据不受影响。")) return;
+        const r = await window.atlas.resetTaskProgress();
+        // 清掉去重集合，避免回填又把旧事件算回来
+        applied = new Set();
+        autoAdded = new Set();
+        deferred = [];
+        queue = [];
+        localStorage.setItem(APPLIED_KEY, "[]");
+        localStorage.setItem(ADDED_KEY, "[]");
+        if (window.atlasResetTasks) window.atlasResetTasks();
+        autoCount = 0;
+        renderStatus();
+        tipStatus(`已重置，从 ${(r && r.since) || "现在"} 之后重新统计`);
+      };
+
       $("ts-undo").onclick = () => {
         const ids = [...autoAdded];
         if (!ids.length) { tipStatus("没有可撤销的自动勾选"); return; }

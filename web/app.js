@@ -1216,6 +1216,20 @@ window.atlasSetActive = (ids) => {
   renderLiveCard();
 };
 window.atlasUnmarkDone = unmarkDoneBatch;
+
+// 转生 / 想重来时用：清空本地任务完成与进行中记录（不动藏身处进度）
+window.atlasResetTasks = () => {
+  S.done = new Set();
+  S.active = new Set();
+  localStorage.setItem(STORE_KEY, "[]");
+  localStorage.setItem(ACTIVE_KEY, "[]");
+  updateProgress();
+  drawTaskPins();
+  renderTaskList();
+  renderLiveCard();
+  if (S.view === "tasks") renderTasksView();
+  return true;
+};
 window.atlasTip = tip;
 window.openDrawer = openDrawer;
 window.setView = setView;

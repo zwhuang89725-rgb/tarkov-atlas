@@ -129,7 +129,11 @@ const fileSize = new Map();     // 文件 -> 已读字节数
 
 function cfgPath() { return path.join(app.getPath("userData"), "atlas-config.json"); }
 function loadCfg() {
-  try { return JSON.parse(fs.readFileSync(cfgPath(), "utf8")); } catch { return {}; }
+  try {
+    // 去掉可能的 UTF-8 BOM（Windows 手改配置时常见，JSON.parse 会直接报错）
+    const raw = fs.readFileSync(cfgPath(), "utf8").replace(/^\uFEFF/, "");
+    return JSON.parse(raw);
+  } catch { return {}; }
 }
 function saveCfg(patch) {
   const c = { ...loadCfg(), ...patch };
@@ -151,6 +155,18 @@ function notifFile(dir, session) {
     const f = fs.readdirSync(full).find((n) => n.includes("push-notifications"));
     return f ? path.join(full, f) : null;
   } catch { return null; }
+}
+
+// 转生/手动重置后的时间断点：只认这之后的任务事件
+function eventSince() {
+  const v = (loadCfg().eventSince || "").trim();
+  return v;
+}
+
+function afterSince(ev) {
+  const since = eventSince();
+  if (!since) return true;
+  return String(ev.ts || "") > since;
 }
 
 // 只读文件增量（大小没变就跳过），返回新事件
@@ -194,6 +210,11 @@ function startLogWatch(dir) {
     for (const ev of scanFile(f)) { ev.session = s; all.push(ev); }
   }
   all.sort((a, b) => String(a.ts || "").localeCompare(String(b.ts || "")));
+  const kept = all.filter(afterSince);
+  const dropped = all.length - kept.length;
+  all.length = 0;
+  all.push(...kept);
+  if (dropped) log("事件断点过滤", dropped, "条（转生/重置前）");
   if (all.length) send("task-events", { events: all.slice(-4000), backfill: true });
   send("log-env", logEnv());
   log("logwatch start", logDir, "backfill", all.length);
@@ -206,7 +227,7 @@ function startLogWatch(dir) {
       if (!last) return;
       const f = notifFile(logDir, last);
       if (!f) return;
-      const evs = scanFile(f).map((e) => ({ ...e, session: last }));
+      const evs = scanFile(f).filter(afterSince).map((e) => ({ ...e, session: last }));
       if (evs.length) {
         log("task events", evs.length);
         send("task-events", { events: evs });
@@ -445,6 +466,18 @@ ipcMain.handle("pick-log-dir", async () => {
   if (r.canceled || !r.filePaths.length) return null;
   startLogWatch(r.filePaths[0]);
   return logEnv();
+});
+
+ipcMain.handle("reset-task-progress", () => {
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  const ts = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ` +
+             `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.000`;
+  saveCfg({ eventSince: ts });
+  seenEvents.clear();
+  fileSize.clear();
+  log("task progress reset since", ts);
+  return { since: ts };
 });
 
 ipcMain.handle("rescan-logs", () => {
