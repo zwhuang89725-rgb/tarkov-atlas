@@ -7,6 +7,13 @@ const os = require("os");
 const { execFile } = require("child_process");
 const { TASK_STATUS, parseTaskEvents } = require("./logparser");
 
+// 新手任务：只在新档（wipe / 转生）时重新接，用来推断"当前档从哪一刻开始"
+const STARTER_TASKS = new Set([
+  "5936d90786f7742b1420ba5b",   // 首秀
+  "5d2495a886f77425cd51e403",   // 介绍
+  "657315ddab5a49b71f098853",   // 新手上路
+]);
+
 let win = null;
 let watchDir = null;
 let watcher = null;
@@ -204,10 +211,17 @@ function startLogWatch(dir) {
 
   // 首次全量回填：按会话时间顺序把历史任务事件都读一遍
   const all = [];
+  let latestStarter = null;
   for (const s of listSessions(logDir)) {
     const f = notifFile(logDir, s);
     if (!f) continue;
-    for (const ev of scanFile(f)) { ev.session = s; all.push(ev); }
+    for (const ev of scanFile(f)) {
+      ev.session = s;
+      all.push(ev);
+      if (ev.status === "started" && STARTER_TASKS.has(ev.taskId)) {
+        if (!latestStarter || String(ev.ts) > latestStarter) latestStarter = ev.ts;
+      }
+    }
   }
   all.sort((a, b) => String(a.ts || "").localeCompare(String(b.ts || "")));
   const kept = all.filter(afterSince);
@@ -218,6 +232,16 @@ function startLogWatch(dir) {
   if (all.length) send("task-events", { events: all.slice(-4000), backfill: true });
   send("log-env", logEnv());
   log("logwatch start", logDir, "backfill", all.length);
+
+  // 检测到比当前断点更新的"新档起点"，提示用户（同一天不提示，避免误报）
+  try {
+    const since = (loadCfg().eventSince || "").trim();
+    const day = (v) => String(v || "").slice(0, 10);
+    if (latestStarter && (!since || (String(latestStarter) > since && day(latestStarter) !== day(since)))) {
+      log("new-epoch SEND", latestStarter);
+      setTimeout(() => send("new-epoch", { ts: latestStarter, since }), 300);
+    }
+  } catch {}
 
   // 之后只盯最新一场会话的推送日志
   logTimer = setInterval(() => {
@@ -485,6 +509,17 @@ ipcMain.handle("pick-log-dir", async () => {
   if (r.canceled || !r.filePaths.length) return null;
   startLogWatch(r.filePaths[0]);
   return logEnv();
+});
+
+ipcMain.handle("set-epoch", (_e, ts) => {
+  if (typeof ts !== "string" || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/.test(ts)) {
+    return { ok: false, error: "bad ts" };
+  }
+  saveCfg({ eventSince: ts });
+  seenEvents.clear();
+  fileSize.clear();
+  log("epoch set", ts);
+  return { ok: true, since: ts };
 });
 
 ipcMain.handle("reset-task-progress", () => {

@@ -701,7 +701,7 @@ function renderTasksView() {
     };
   });
   body.querySelectorAll(".tv-card").forEach((c) => {
-    c.onclick = () => goTask(c.dataset.id);
+    c.onclick = () => showTaskDetail(c.dataset.id);
   });
   body.querySelectorAll('.tv-row input[type=checkbox]').forEach((cb) => {
     cb.onclick = (e) => {
@@ -712,7 +712,7 @@ function renderTasksView() {
   body.querySelectorAll(".tv-row").forEach((r) => {
     r.onclick = (e) => {
       if (e.target.tagName === "INPUT") return;
-      goTask(r.dataset.id);
+      showTaskDetail(r.dataset.id);
     };
   });
   const doneToggle = document.getElementById("tv-done-toggle");
@@ -999,32 +999,109 @@ function updateProgress() {
   if (txt) txt.textContent = `${done}/${total} · Kappa ${kDone}/${kTotal}`;
 }
 
+/* ---------------- 任务详情（地图浮层 + 任务页共用） ---------------- */
+function taskDetailHtml(id) {
+  const t = S.taskById.get(id);
+  if (!t) return "";
+  const cur = S.current ? S.current.norm : null;
+  const here = cur ? t.z.filter((z) => z.map === cur).length : 0;
+  const maps = [...new Set(t.z.map((z) => z.map).concat(t.m || []))]
+    .filter(Boolean).map((m) => { const x = S.maps.find((y) => y.norm === m); return x ? x.name : m; });
+  const objs = (t.obj || []).filter((o) => o.d);
+  const reqs = (t.req || []).map((r) => S.taskById.get(r)).filter(Boolean);
+  const rw = t.rw || {};
+  const isDone = S.done.has(t.id);
+  const money = (n) => (n >= 10000 ? Math.round(n / 1000) + "k" : String(n));
+
+  const rwRows = (rw.items || []).map((it) => `
+    <div class="rw-item">
+      ${it.i ? `<img src="./${esc(it.i)}" alt="">` : ""}
+      <span>${esc(it.n)}</span><span class="c">×${money(it.c)}</span>
+    </div>`).join("");
+
+  return `
+    <button class="close" data-act="close">×</button>
+    <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
+    <div class="meta">
+      ${esc(S.traders[t.tr] || "?")} · 需求等级 ${t.lv}${t.lk ? " · 需 Lightkeeper" : ""}<br>
+      ${maps.length ? "地图：" + maps.map(esc).join("、") : "无地图归属"}${
+        t.z.length ? ` · ${here ? `本图 ${here} / 共 ${t.z.length}` : "共 " + t.z.length} 个点位` : ""}
+    </div>
+    ${t.d ? `<div class="desc">${esc(t.d)}</div>` : ""}
+    ${objs.length ? `<div class="sec">目标</div>${objs.map((o) =>
+        `<div class="obj${o.opt ? " opt" : ""}">· ${esc(o.d)}${o.opt ? "（可选）" : ""}</div>`).join("")}` : ""}
+    <div class="sec">奖励</div>
+    ${t.exp ? `<div class="rw-line">经验 <b>+${t.exp.toLocaleString()}</b></div>` : ""}
+    ${rwRows}
+    ${(rw.standing || []).map((x) => `<div class="rw-line">${esc(x.n)} 声望 <b>${x.v > 0 ? "+" : ""}${x.v}</b></div>`).join("")}
+    ${(rw.skills || []).map((x) => `<div class="rw-line">${esc(x.n)} <b>+${x.l}</b> 级</div>`).join("")}
+    ${rw.unlock ? `<div class="rw-line">额外解锁 <b>${rw.unlock}</b> 项（商人/交易/制造/成就）</div>` : ""}
+    ${(!t.exp && !rwRows && !(rw.standing || []).length && !(rw.skills || []).length && !rw.unlock)
+      ? '<div class="rw-line" style="opacity:.6">该任务无额外奖励</div>' : ""}
+    ${t.keys && t.keys.length ? `<div class="sec">需要钥匙</div><div class="rw-line">${t.keys.map((k) => esc(k.name || k)).join("、")}</div>` : ""}
+    ${reqs.length ? `<div class="sec">前置任务</div><ul class="req-list">${reqs.map((r) =>
+        `<li data-req="${r.id}">${esc(r.n)}${S.done.has(r.id) ? " ✓" : ""}</li>`).join("")}</ul>` : ""}
+    <div class="acts">
+      <button class="${isDone ? "done" : ""}" data-act="toggle" data-id="${t.id}">${isDone ? "标记未完成" : "标记已完成"}</button>
+      <button class="pri" data-act="focus" data-id="${t.id}">定位点位</button>
+    </div>`;
+}
+
+// 绑定详情里的按钮（地图浮层与任务页详情共用）
+function bindDetailActions(box, id) {
+  box.querySelectorAll("[data-act]").forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const act = b.dataset.act;
+      if (act === "close") {
+        box.classList.add("hidden");
+        return;
+      }
+      if (act === "toggle") {
+        toggleTask(id, !S.done.has(id));
+        box.innerHTML = taskDetailHtml(id);
+        bindDetailActions(box, id);
+        return;
+      }
+      if (act === "focus") {
+        setView("map");
+        setTimeout(async () => {
+          try { await focusTask(id); } finally { openDetail(id); }
+        }, 100);
+      }
+    };
+  });
+  box.querySelectorAll("[data-req]").forEach((li) => {
+    li.onclick = () => {
+      const rid = li.dataset.req;
+      if (box.id === "tv-detail") showTaskDetail(rid);
+      else openDetail(rid);
+    };
+  });
+}
+
+// 任务页右侧详情
+function showTaskDetail(id) {
+  const box = document.getElementById("tv-detail");
+  if (!box) return;
+  box.innerHTML = taskDetailHtml(id);
+  box.classList.remove("hidden");
+  bindDetailActions(box, id);
+  const card = document.querySelector(`.tv-card[data-id="${id}"]`);
+  document.querySelectorAll(".tv-card.sel").forEach((c) => c.classList.remove("sel"));
+  if (card) card.classList.add("sel");
+}
+
 /* ---------------- 任务详情 / 定位 ---------------- */
 function openDetail(id) {
   const t = S.taskById.get(id);
   if (!t) return;
   const box = document.getElementById("detail");
-  const reqs = (t.req || []).map((r) => S.taskById.get(r)).filter(Boolean);
-  const objs = (t.obj || []).filter((o) => o.d);
-  box.innerHTML = `
-    <button class="close" onclick="closeDetail()">×</button>
-    <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
-    <div class="meta">${esc(S.traders[t.tr] || "?")} · 需求等级 ${t.lv}${t.lk ? " · 需 Lightkeeper" : ""}${
-      t.z.length ? (() => {
-        const here = t.z.filter((z) => S.current && z.map === S.current.norm).length;
-        return here ? ` · 本图 ${here} / 共 ${t.z.length} 个点位` : ` · 共 ${t.z.length} 个点位`;
-      })() : ""}</div>
-    ${t.d ? `<div style="font-size:12px;color:#a9b4be;margin-bottom:8px">${esc(t.d)}</div>` : ""}
-    ${objs.length ? objs.map((o) => `<div class="obj">· ${esc(o.d)}${o.opt ? "（可选）" : ""}</div>`).join("") : ""}
-    ${reqs.length ? `<div style="margin-top:10px;color:var(--dim);font-size:11px">前置任务</div>
-      <ul>${reqs.map((r) => `<li>${esc(r.n)}</li>`).join("")}</ul>` : ""}
-    <div class="acts">
-      <button class="chip ${S.done.has(id) ? "on" : ""}" onclick="toggleTask('${id}', ${!S.done.has(id)})">
-        ${S.done.has(id) ? "标记未完成" : "标记已完成"}</button>
-      <button class="chip" onclick="focusTask('${id}')">${t.z.length ? "定位点位" : "跳到所在地图"}</button>
-    </div>`;
+  box.innerHTML = taskDetailHtml(id);
   box.classList.remove("hidden");
+  bindDetailActions(box, id);
 }
+
 function closeDetail() { document.getElementById("detail").classList.add("hidden"); }
 
 async function focusTask(id) {
@@ -1236,6 +1313,7 @@ window.openDrawer = openDrawer;
 window.setView = setView;
 window.renderHideout = renderHideout;
 window.renderTasksView = renderTasksView;
+window.showTaskDetail = showTaskDetail;
 window.closeDrawer = closeDrawer;
 window.setDrawerTab = setDrawerTab;
 

@@ -390,6 +390,7 @@
       sec.id = "tasksync-panel";
       sec.innerHTML = `
         <div class="panel-h"><span>任务进度</span><span class="muted" id="ts-dot">●</span></div>
+        <div id="ts-epoch"></div>
         <div id="ts-status" class="loc-status">等待日志…</div>
         <div id="ts-feed" class="loc-status"></div>
         <div class="loc-btns">
@@ -465,6 +466,32 @@
       autoCount = 0;
       renderStatus();
     });
+
+    // 检测到新档（wipe / 转生）时给一条提示，点一下就切起点
+    if (window.atlas.onNewEpoch) {
+      window.atlas.onNewEpoch(async (info) => {
+        const slot = $("ts-epoch");
+        if (!slot) return;
+        slot.innerHTML = `<div class="loc-line" style="color:#c8aa64">
+          检测到新档：<b>${String(info.ts).slice(0, 16)}</b><br>
+          <button class="chip" id="ts-epoch-btn" style="margin-top:4px">以这一刻为统计起点</button>
+        </div>`;
+        const btn = slot.querySelector("#ts-epoch-btn");
+        btn.onclick = async () => {
+          btn.disabled = true;
+          window.atlasResetTasks && window.atlasResetTasks();     // 先清本地
+          const r = await window.atlas.setEpoch(info.ts);          // 写断点
+          if (r && r.ok) {
+            await window.atlas.rescanLogs();                       // 重扫并回填
+            tipStatus(`统计起点已设为 ${String(info.ts).slice(0, 16)}`);
+            slot.innerHTML = "";
+          } else {
+            btn.disabled = false;
+            tipStatus("设置失败：" + ((r && r.error) || "未知"));
+          }
+        };
+      });
+    }
 
     window.atlas.onTaskEvents(onEvents);
 

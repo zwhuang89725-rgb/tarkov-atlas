@@ -226,6 +226,26 @@ def main():
         except Exception:
             return None
 
+    # ---------- 任务奖励 ----------
+    def rw_items(rs):
+        out = []
+        for r in (rs or {}).get("items") or []:
+            out.append({"n": item_cn(r.get("item")), "c": r.get("count", 1),
+                        "i": item_icon(r.get("item")) if r.get("item") else None})
+        return out
+
+    def rw_standing(rs):
+        out = []
+        for r in (rs or {}).get("traderStanding") or []:
+            name = (traders_zh.get(r.get("trader") + " Nickname")
+                    or traders_zh.get(r.get("trader") + " name") or r.get("trader"))
+            out.append({"n": name, "v": round(r.get("standing", 0), 2)})
+        return out
+
+    def rw_skills(rs):
+        return [{"n": loc_idx.get(_lk(x.get("skill"))) or x.get("skill"), "l": x.get("level", 0)}
+                for x in (rs or {}).get("skillLevelReward") or []]
+
     # 渲染配置：projection == interactive 的条目
     cfg_by_key = {}
     for entry in site_cfg:
@@ -342,6 +362,14 @@ def main():
                     for o in (t.get("objectives") or [])],
             "z": zones,
             "keys": t.get("neededKeys") or [],
+            "exp": t.get("experience") or 0,
+            "rw": (lambda rs: {
+                "items": rw_items(rs),
+                "standing": rw_standing(rs),
+                "skills": rw_skills(rs),
+                "unlock": sum(len(rs.get(k) or []) for k in
+                              ("traderUnlock", "offerUnlock", "craftUnlock", "achievement")),
+            })(t.get("finishRewards") or {}),
         })
 
     traders = {tid: (traders_zh.get(tid + " Nickname") or traders_zh.get(tid + " name") or tid)

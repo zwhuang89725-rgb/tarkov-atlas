@@ -19,4 +19,6 @@ contextBridge.exposeInMainWorld("atlas", {
   pickLogDir: () => ipcRenderer.invoke("pick-log-dir"),
   rescanLogs: () => ipcRenderer.invoke("rescan-logs"),
   resetTaskProgress: () => ipcRenderer.invoke("reset-task-progress"),
+  onNewEpoch: (cb) => ipcRenderer.on("new-epoch", (_e, p) => cb(p)),
+  setEpoch: (ts) => ipcRenderer.invoke("set-epoch", ts),
 });
