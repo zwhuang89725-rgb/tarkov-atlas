@@ -427,3 +427,7 @@ body[data-view="tasks"] #map{visibility:hidden}
 .floor-select{background:rgba(255,255,255,.06);border:1px solid var(--glass-line);color:var(--txt);
   border-radius:8px;padding:5px 9px;font-size:12px;max-width:260px;outline:none}
 .floor-select:focus{border-color:var(--line-2)}
+
+.tv-clickable{cursor:pointer;user-select:none}
+.tv-clickable:hover b{color:var(--txt)}
+.tv-toggle{margin-left:auto;font-size:10.5px;color:var(--dim-2)}

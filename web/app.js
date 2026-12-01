@@ -24,6 +24,8 @@ const S = {
   hideout: [],                       // 藏身处设施（build.py 编译）
   hz: JSON.parse(localStorage.getItem(HZ_KEY) || "{}"),   // { stationId: {lv, got:{}} }
   hzSort: "ready",
+  tvOnlyMap: false,        // 任务页默认看全部任务，不跟地图筛选联动
+  tvShowDone: false,       // 已完成分组默认收起
   filter: { q: "", trader: "", kappa: false, onlyMap: true, hideDone: false },
   layers: {
     extractPmc: true, extractScav: true, extractShared: true, extractTransit: true,
@@ -615,7 +617,15 @@ function renderTasksView() {
   const body = document.getElementById("tv-body");
   if (!body) return;
   const cur = S.current ? S.current.norm : null;
-  const list = filteredTasks();                    // 已按 Kappa / 等级排序
+  const q = (S.filter.q || "").trim().toLowerCase();
+  const list = S.tasks.filter((t) => {
+    if (S.filter.kappa && !t.k) return false;
+    if (S.filter.trader && t.tr !== S.filter.trader) return false;
+    if (S.filter.hideDone && S.done.has(t.id)) return false;
+    if (S.tvOnlyMap && !(t.m === cur || t.z.some((z) => z.map === cur))) return false;
+    if (q && !(t.n.toLowerCase().includes(q) || (t.d || "").toLowerCase().includes(q))) return false;
+    return true;
+  }).sort((a, b) => (b.k - a.k) || (a.lv - b.lv) || a.n.localeCompare(b.n, "zh"));
   const active = list.filter((t) => S.active.has(t.id) && !S.done.has(t.id));
   const todo = list.filter((t) => !S.active.has(t.id) && !S.done.has(t.id));
   const done = list.filter((t) => S.done.has(t.id));
@@ -656,18 +666,15 @@ function renderTasksView() {
   let html = "";
   if (active.length) {
     html += `<div class="tv-group-h"><b>进行中</b>${active.length} 个</div>
-      <div class="tv-grid">${active.slice(0, 12).map(cardHtml).join("")}</div>`;
-    if (active.length > 12) html += `<div class="tv-more" id="tv-more-active">还有 ${active.length - 12} 个进行中，用搜索缩小范围</div>`;
+      <div class="tv-grid">${active.map(cardHtml).join("")}</div>`;
   }
   if (todo.length) {
     html += `<div class="tv-group-h"><b>未完成</b>${todo.length} 个</div>
-      ${todo.slice(0, 120).map(rowHtml).join("")}`;
-    if (todo.length > 120) html += `<div class="tv-more">还有 ${todo.length - 120} 个，用搜索缩小范围</div>`;
+      ${todo.map(rowHtml).join("")}`;
   }
   if (done.length) {
-    html += `<div class="tv-group-h"><b>已完成</b>${done.length} 个</div>
-      ${done.slice(0, 80).map(rowHtml).join("")}`;
-    if (done.length > 80) html += `<div class="tv-more">还有 ${done.length - 80} 个已完成</div>`;
+    html += `<div class="tv-group-h tv-clickable" id="tv-done-toggle"><b>已完成</b>${done.length} 个<span class="tv-toggle">${S.tvShowDone ? "收起 ▴" : "展开 ▾"}</span></div>
+      ${S.tvShowDone ? done.map(rowHtml).join("") : ""}`;
   }
   if (!html) html = '<div class="tv-empty">没有符合条件的任务</div>';
   body.innerHTML = html;
@@ -708,6 +715,11 @@ function renderTasksView() {
       goTask(r.dataset.id);
     };
   });
+  const doneToggle = document.getElementById("tv-done-toggle");
+  if (doneToggle) doneToggle.onclick = () => {
+    S.tvShowDone = !S.tvShowDone;
+    renderTasksView();
+  };
 }
 
 /* ---------------- 藏身处（局外建造） ---------------- */
@@ -886,7 +898,7 @@ function syncFilterChips() {
   document.querySelectorAll(".chip[data-f]").forEach((b) => {
     b.classList.toggle("on", !!S.filter[b.dataset.f]);
   });
-  [["tv-kappa", "kappa"], ["tv-onlymap", "onlyMap"], ["tv-hidedone", "hideDone"]].forEach(([id, k]) => {
+  [["tv-kappa", "kappa"], ["tv-hidedone", "hideDone"]].forEach(([id, k]) => {
     const b = document.getElementById(id);
     if (b) b.classList.toggle("on", !!S.filter[k]);
   });
@@ -1073,17 +1085,27 @@ function bindUI() {
     renderTasksView();
     renderTaskList();
   };
-  [["tv-kappa", "kappa"], ["tv-onlymap", "onlyMap"], ["tv-hidedone", "hideDone"]].forEach(([id, k]) => {
+  [["tv-kappa", "kappa"], ["tv-hidedone", "hideDone"]].forEach(([id, k]) => {
     const b = document.getElementById(id);
     if (!b) return;
     b.onclick = () => {
       S.filter[k] = !S.filter[k];
-      if (k === "kappa" && S.filter.kappa && S.filter.onlyMap) S.filter.onlyMap = false;
       syncFilterChips();
       renderTasksView();
       renderTaskList();
     };
   });
+  // 任务页的「仅当前图」是独立开关：默认关（看全部任务）
+  const tvOnly = document.getElementById("tv-onlymap");
+  if (tvOnly) {
+    tvOnly.classList.toggle("on", S.tvOnlyMap);
+    tvOnly.textContent = "仅当前图";
+    tvOnly.onclick = () => {
+      S.tvOnlyMap = !S.tvOnlyMap;
+      tvOnly.classList.toggle("on", S.tvOnlyMap);
+      renderTasksView();
+    };
+  }
   // 顶部条 / 弹层 / 抽屉
   const btnMaps = document.getElementById("btn-maps");
   if (btnMaps) btnMaps.onclick = () => toggleMapPop();
