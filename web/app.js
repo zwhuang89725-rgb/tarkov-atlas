@@ -153,7 +153,7 @@ function renderLiveCard() {
     box.innerHTML = list.slice(0, 3).map((t) => `
       <div class="lv-item" data-id="${t.id}">
         <div class="r1">${esc(t.n)}${t.k ? '<span class="k">KAPPA</span>' : ""}</div>
-        <div class="r2"><i>${esc(S.traders[t.tr] || "?")}</i><i>${t.z.filter((z) => z.map === cur).length} 个点位</i><i>Lv.${t.lv}</i></div>
+        <div class="r2"><i>${esc(S.traders[t.tr] || "?")}</i><i>${taskPts(t, cur).length} 个点位</i><i>Lv.${t.lv}</i></div>
       </div>`).join("");
     box.querySelectorAll(".lv-item").forEach((el) => {
       el.onclick = () => { openDetail(el.dataset.id); focusTask(el.dataset.id); };
@@ -565,8 +565,25 @@ async function drawAll() {
 }
 
 /* ---------------- 任务标点 ---------------- */
+/* 同一任务的 zones 会把同一个位置记多遍（例如 mark 与 visit 各一条，坐标只差 0.3~0.6），
+   直接画会同一个箱子叠出好几个点、数量也虚高。按距离聚类去重，2 世界单位≈一个箱子的宽度 */
+const PTS_MIN = 2.0;
+function dedupePts(zs) {
+  const out = [];
+  (zs || []).forEach((z) => {
+    if (typeof z.x !== "number" || typeof z.z !== "number") return;
+    const dup = out.some((o) => o.map === z.map && Math.hypot(o.x - z.x, o.z - z.z) < PTS_MIN);
+    if (!dup) out.push(z);
+  });
+  return out;
+}
+// 某任务在某图（不传=全部图）的去重点位
+function taskPts(t, mapNorm) {
+  return dedupePts((t.z || []).filter((z) => !mapNorm || z.map === mapNorm));
+}
+
 function currentTasks() {
-  return S.tasks.filter((t) => t.z.some((z) => z.map === S.current.norm));
+  return S.tasks.filter((t) => taskPts(t, S.current.norm).length > 0);
 }
 
 // 当前图上要画的任务点位：默认只画「进行中」（接了还没做完的）
@@ -592,21 +609,24 @@ function drawTaskPins() {
   if (!S.layers.taskPins) { S.counts.taskPins = 0; updateCounts(); return; }
   let n = 0;
   pinTasks().forEach((t) => {
-    const first = t.z.find((z) => z.map === S.current.norm);
-    if (!first) return;
+    const pts = taskPts(t, S.current.norm);
+    if (!pts.length) return;
     const done = S.done.has(t.id);
-    const m = L.marker(ll(first.x, first.z), {
-      icon: L.divIcon({
-        className: "task-pin",
-        html: `<div class="tp${done ? " done" : ""}" style="--c:${done ? "#5a636c" : t.k ? "#c8aa64" : "#4ec9e0"}"></div>`,
-        iconSize: [18, 18], iconAnchor: [9, 9],
-      }),
-      keyboard: false,
+    const color = done ? "#5a636c" : t.k ? "#c8aa64" : "#4ec9e0";
+    pts.forEach((z, i) => {
+      const m = L.marker(ll(z.x, z.z), {
+        icon: L.divIcon({
+          className: "task-pin",
+          html: `<div class="tp${done ? " done" : ""}" style="--c:${color}"></div>`,
+          iconSize: [18, 18], iconAnchor: [9, 9],
+        }),
+        keyboard: false,
+      });
+      m.bindTooltip(t.n + (pts.length > 1 ? ` (${i + 1}/${pts.length})` : "") + (done ? " ✓" : ""));
+      m.on("click", () => { openDetail(t.id); focusTask(t.id); });
+      m.addTo(S.zoneLayer);
+      n++;
     });
-    m.bindTooltip(t.n + (done ? " ✓" : ""));
-    m.on("click", () => { openDetail(t.id); focusTask(t.id); });
-    m.addTo(S.zoneLayer);
-    n++;
   });
   S.counts.taskPins = n;
   updateCounts();
@@ -639,7 +659,7 @@ function renderTasksView() {
   if (st) st.innerHTML = `完成 <b>${nDone}</b>/${total} · Kappa <b>${kDone}</b>/${kTotal} · 进行中 <b>${nActive}</b> · 当前筛选 ${list.length} 条`;
 
   const cardHtml = (t) => {
-    const here = cur ? t.z.filter((z) => z.map === cur).length : 0;
+    const here = cur ? taskPts(t, cur).length : 0;
     const objs = (t.obj || []).filter((o) => o.d).slice(0, 2)
       .map((o) => `<div>· ${esc(o.d)}</div>`).join("");
     return `<div class="tv-card on" data-id="${t.id}">
@@ -654,7 +674,7 @@ function renderTasksView() {
   };
 
   const rowHtml = (t) => {
-    const here = cur ? t.z.filter((z) => z.map === cur).length : 0;
+    const here = cur ? taskPts(t, cur).length : 0;
     return `<div class="tv-row${S.done.has(t.id) ? " done" : ""}" data-id="${t.id}">
       <input type="checkbox" ${S.done.has(t.id) ? "checked" : ""} data-id="${t.id}">
       <span class="n">${esc(t.n)}${t.k ? ' <span class="tv-k">KAPPA</span>' : ""}</span>
@@ -932,7 +952,7 @@ function renderTaskList() {
     const txt = document.createElement("div");
     txt.innerHTML = `<div class="tname">${esc(t.n)}${t.k ? '<span class="kbadge">KAPPA</span>' : ""}</div>
       <div class="tmeta">${esc(S.traders[t.tr] || "")} · Lv.${t.lv}${
-        t.z.length ? ` · ${t.z.length} 个点位` : ' · <span style="opacity:.55">无点位</span>'}</div>`;
+        taskPts(t).length ? ` · ${taskPts(t).length} 个点位` : ' · <span style="opacity:.55">无点位</span>'}</div>`;
     row.appendChild(cb); row.appendChild(txt);
     row.onclick = () => { openDetail(t.id); focusTask(t.id); };
     frag.appendChild(row);
@@ -1004,7 +1024,7 @@ function taskDetailHtml(id) {
   const t = S.taskById.get(id);
   if (!t) return "";
   const cur = S.current ? S.current.norm : null;
-  const here = cur ? t.z.filter((z) => z.map === cur).length : 0;
+  const here = cur ? taskPts(t, cur).length : 0;
   const maps = [...new Set(t.z.map((z) => z.map).concat(t.m || []))]
     .filter(Boolean).map((m) => { const x = S.maps.find((y) => y.norm === m); return x ? x.name : m; });
   const objs = (t.obj || []).filter((o) => o.d);
@@ -1025,7 +1045,7 @@ function taskDetailHtml(id) {
     <div class="meta">
       ${esc(S.traders[t.tr] || "?")} · 需求等级 ${t.lv}${t.lk ? " · 需 Lightkeeper" : ""}<br>
       ${maps.length ? "地图：" + maps.map(esc).join("、") : "无地图归属"}${
-        t.z.length ? ` · ${here ? `本图 ${here} / 共 ${t.z.length}` : "共 " + t.z.length} 个点位` : ""}
+        taskPts(t).length ? ` · ${here ? `本图 ${here} / 共 ${taskPts(t).length}` : "共 " + taskPts(t).length} 个点位` : ""}
     </div>
     ${t.d ? `<div class="desc">${esc(t.d)}</div>` : ""}
     ${objs.length ? `<div class="sec">这个任务要做什么</div>${objs.map((o) =>
@@ -1107,10 +1127,11 @@ function closeDetail() { document.getElementById("detail").classList.add("hidden
 async function focusTask(id) {
   const t = S.taskById.get(id);
   if (!t || !S.map) return;
-  let zs = t.z.filter((z) => z.map === S.current.norm);
-  if (!zs.length && (t.z.length || t.m)) {
-    const target = S.maps.find((m) => m.norm === ((t.z[0] && t.z[0].map) || t.m));
-    if (target) { await openMap(target); zs = t.z.filter((z) => z.map === S.current.norm); }
+  let zs = taskPts(t, S.current.norm);
+  if (!zs.length) {
+    const first = taskPts(t)[0];
+    const target = first && S.maps.find((m) => m.norm === first.map);
+    if (target) { await openMap(target); zs = taskPts(t, S.current.norm); }
   }
   if (!zs.length) { tip("该任务无坐标点位"); return; }
   S.hlLayer.clearLayers();
