@@ -285,10 +285,14 @@ async function openMap(cfg) {
 
   if (S.map) { S.map.remove(); S.map = null; }
   const bounds = cfg.bounds ? toBounds(cfg.bounds) : null;
+  // 瓦片图必须整数缩放：小数 zoom 会拼出 /2.75/ 这种非法瓦片路径（实验室全 404 的根因）
+  const isTileMap = !cfg.svg && !!cfg.tilePath;
   const map = L.map("map", {
     crs: makeCRS(cfg), minZoom: cfg.minZoom || 1,
     maxZoom: Math.max(7, (cfg.maxZoom || 5) + 2),
-    zoomSnap: 0.25, zoomDelta: 0.5, preferCanvas: true,
+    zoomSnap: isTileMap ? 1 : 0.25,
+    zoomDelta: isTileMap ? 1 : 0.5,
+    preferCanvas: true,
     attributionControl: false, zoomControl: false,
   });
   L.control.zoom({ position: "topright" }).addTo(map);
@@ -365,13 +369,32 @@ async function openMap(cfg) {
         applyFloor();      // 内部会隐藏非当前层
       }
       S.svg = svg;
+      S.isTile = false;
       S.base = L.svgOverlay(svg, bounds, { interactive: false }).addTo(map);
     } catch (e) { tip("底图载入失败：" + cfg.svg); }
   } else if (cfg.tilePath) {
     S.base = L.tileLayer(cfg.tilePath, {
-      tileSize: 256, bounds, noWrap: true,
+      tileSize: cfg.tileSize || 256, bounds, noWrap: true,
       maxNativeZoom: cfg.maxZoom || 5, maxZoom: Math.max(7, (cfg.maxZoom || 5) + 2),
     }).addTo(map);
+
+    // 瓦片图的楼层 = 每层一套独立瓦片（实验室 / 破冰船），切层就是换图片地址
+    S.isTile = true;
+    S.floors = {};
+    S.floorList = [{ id: "__ground__", label: "地面", tile: cfg.tilePath }];
+    (cfg.layers || []).forEach((l, i) => {
+      if (!l.tile) return;
+      const nm = String(l.name || "");
+      let label = nm || "L" + (i + 2);
+      if (/second level|2nd/i.test(nm)) label = "2F";
+      else if (/third level|3rd/i.test(nm)) label = "3F";
+      else if (/fourth level|4th/i.test(nm)) label = "4F";
+      else if (/technical|basement|underground/i.test(nm)) label = "地下";
+      S.floorList.push({ id: nm || "L" + (i + 2), label: label, tile: l.tile });
+    });
+    S.floor = 0;
+  } else {
+    S.isTile = false;
   }
 
   renderFloorBar();
@@ -401,6 +424,27 @@ function renderFloorBar() {
   bar.innerHTML = "";
   if (list.length <= 1) { bar.classList.add("hidden"); return; }
   bar.classList.remove("hidden");
+
+  // 层数多的图（破冰船 17 层）用下拉，避免顶栏被撑爆
+  if (list.length > 8) {
+    const sel = document.createElement("select");
+    sel.className = "floor-select";
+    list.forEach((f, i) => {
+      const o = document.createElement("option");
+      o.value = i;
+      o.textContent = (i + 1) + " · " + f.label;
+      if (i === S.floor) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.onchange = () => {
+      S.floor = +sel.value;
+      applyFloor();
+      drawAll();
+    };
+    bar.appendChild(sel);
+    return;
+  }
+
   list.forEach((f, i) => {
     const b = document.createElement("button");
     b.textContent = f.label;
@@ -421,6 +465,12 @@ function applyFloor() {
   if (!list.length) return;
   const idx = Math.max(0, Math.min(S.floor, list.length - 1));
   const active = list[idx];
+
+  // 瓦片图：换瓦片地址即可
+  if (S.isTile) {
+    if (active && active.tile && S.base && S.base.setUrl) S.base.setUrl(active.tile, false);
+    return;
+  }
   const show = new Set([active.id]);
   const keep = (S.floors[active.id] || {}).keep || [];
   keep.forEach((k) => show.add(k));          // 有些层要跟地面一起显示（楼轮廓叠地形）

@@ -298,8 +298,10 @@ def main():
             "bounds": cfg.get("bounds"), "minZoom": cfg.get("minZoom", 1),
             "maxZoom": cfg.get("maxZoom", 5), "heightRange": cfg.get("heightRange"),
             "layers": [{"name": l.get("name"), "svgLayer": l.get("svgLayer"),
+                        "tile": l.get("tilePath"),
                         "extents": l.get("extents", []), "show": l.get("show", False)}
                        for l in (cfg.get("layers") or [])],
+            "tileSize": cfg.get("tileSize", 256),
             "hasSvg": bool(svg_file),
         })
 

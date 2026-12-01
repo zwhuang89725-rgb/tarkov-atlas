@@ -422,3 +422,8 @@ body[data-view="tasks"] #map{visibility:hidden}
 .live.folded .live-more{display:none !important}
 .layers.folded #layer-panel{display:none !important}
 .live.folded, .layers.folded{width:auto;min-width:150px}
+
+/* 多楼层图（破冰船）用下拉 */
+.floor-select{background:rgba(255,255,255,.06);border:1px solid var(--glass-line);color:var(--txt);
+  border-radius:8px;padding:5px 9px;font-size:12px;max-width:260px;outline:none}
+.floor-select:focus{border-color:var(--line-2)}
