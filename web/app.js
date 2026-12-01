@@ -144,7 +144,7 @@ function renderLiveCard() {
   if (!box || !S.current) return;
   const cur = S.current.norm;
   const list = S.tasks
-    .filter((t) => S.active.has(t.id) && t.z.some((z) => z.map === cur))
+    .filter((t) => S.active.has(t.id) && !S.done.has(t.id) && t.z.some((z) => z.map === cur))
     .sort((a, b) => (b.k - a.k) || (a.lv - b.lv) || a.n.localeCompare(b.n, "zh"));
   if (cnt) cnt.textContent = list.length ? list.length : "";
   if (!list.length) {
@@ -587,8 +587,9 @@ function currentTasks() {
 }
 
 // 当前图上要画的任务点位：默认只画「进行中」（接了还没做完的）
+// 已完成的任务一律不画（无论是手动勾的完成还是日志同步的），否则地图上会一直挂着做过的任务
 function pinTasks() {
-  const list = currentTasks();
+  const list = currentTasks().filter((t) => !S.done.has(t.id));
   if (S.pinScope !== "active") return list;
   return list.filter((t) => S.active.has(t.id));
 }
@@ -793,6 +794,14 @@ function hzBump(stId, key, delta, needCount) {
   renderHideout();
 }
 
+// 一键备齐 / 取消：金钱这类数量几百上千的材料没法靠 ＋ 点到满
+function hzFill(stId, key, max) {
+  const state = hzOf(stId);
+  state.got[key] = (state.got[key] || 0) >= max ? 0 : max;
+  hzSave();
+  renderHideout();
+}
+
 function hzUpgrade(stId) {
   const st = S.hideout.find((x) => x.id === stId);
   if (!st) return;
@@ -835,16 +844,20 @@ function renderHideout() {
 
     if (!need) return `<div class="hz-card max">${head}<div class="hz-max">已满级</div></div>`;
 
-    const items = need.items.map((it) => `
-      <div class="hz-item${it.have >= it.c ? " ok" : ""}">
+    const items = need.items.map((it) => {
+      const full = it.have >= it.c;
+      return `
+      <div class="hz-item${full ? " ok" : ""}">
         ${it.i ? `<img class="ico" src="./${esc(it.i)}" alt="">` : '<span class="ico ph"></span>'}
         <span class="nm">${esc(it.n)}${it.fir ? ' <span class="fir">FIR</span>' : ''}</span>
         <span class="need">${money(it.have)}/${money(it.c)}</span>
         <span class="hz-step">
-          <button data-act="minus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}">−</button>
-          <button data-act="plus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}">＋</button>
+          <button data-act="minus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}" title="减 1">−</button>
+          <button data-act="plus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}" title="加 1">＋</button>
+          <button class="ck${full ? " on" : ""}" data-act="fill" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}" title="${full ? "取消备齐（清零）" : "一键备齐（直接记满）"}">✓</button>
         </span>
-      </div>`).join("");
+      </div>`;
+    }).join("");
 
     const deps = [
       ...need.stations.map((d) => `<span class="${d.ok ? "" : "bad"}">${esc(d.n)} Lv.${d.have}/${d.l}</span>`),
@@ -872,6 +885,7 @@ function renderHideout() {
       const act = b.dataset.act, stId = b.dataset.st;
       if (act === "up") return hzUpgrade(stId);
       const max = +b.dataset.max;
+      if (act === "fill") return hzFill(stId, b.dataset.key, max);
       hzBump(stId, b.dataset.key, act === "plus" ? 1 : -1, max);
     };
   });

@@ -344,6 +344,9 @@ body[data-view="hideout"] #map{visibility:hidden}
 .hz-step{display:flex;gap:3px;flex:0 0 auto}
 .hz-step button{width:20px;height:20px;border-radius:5px;background:rgba(255,255,255,.06);border:1px solid var(--glass-line);color:var(--dim);cursor:pointer;font-size:12px;line-height:1;display:grid;place-items:center}
 .hz-step button:hover{color:var(--gold);border-color:rgba(200,170,100,.4)}
+.hz-step button.ck{color:#8fd08f;border-color:rgba(95,191,106,.3)}
+.hz-step button.ck:hover{color:#b8f0b8;border-color:rgba(95,191,106,.6);background:rgba(95,191,106,.14)}
+.hz-step button.ck.on{background:rgba(95,191,106,.28);color:#e6ffe6;border-color:rgba(95,191,106,.7)}
 .hz-deps{margin-top:7px;display:flex;flex-wrap:wrap;gap:8px;font-size:10.5px;color:var(--dim-2)}
 .hz-deps .bad{color:#e0574f}
 .hz-actions{margin-top:10px;display:flex;gap:7px}
