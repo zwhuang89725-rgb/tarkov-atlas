@@ -1028,8 +1028,8 @@ function taskDetailHtml(id) {
         t.z.length ? ` · ${here ? `本图 ${here} / 共 ${t.z.length}` : "共 " + t.z.length} 个点位` : ""}
     </div>
     ${t.d ? `<div class="desc">${esc(t.d)}</div>` : ""}
-    ${objs.length ? `<div class="sec">目标</div>${objs.map((o) =>
-        `<div class="obj${o.opt ? " opt" : ""}">· ${esc(o.d)}${o.opt ? "（可选）" : ""}</div>`).join("")}` : ""}
+    ${objs.length ? `<div class="sec">这个任务要做什么</div>${objs.map((o) =>
+        `<div class="obj${o.opt ? " opt" : ""}">· ${esc(o.d)}${o.c ? ` <span style="color:var(--gold)">×${o.c}</span>` : ""}${o.opt ? "（可选）" : ""}</div>`).join("")}` : ""}
     <div class="sec">奖励</div>
     ${t.exp ? `<div class="rw-line">经验 <b>+${t.exp.toLocaleString()}</b></div>` : ""}
     ${rwRows}

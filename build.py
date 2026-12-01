@@ -357,7 +357,11 @@ def main():
             "lk": bool(t.get("lightkeeperRequired")),
             "f": t.get("factionName"),
             "req": reqs,
-            "obj": [{"t": o.get("type"), "d": (tasks_zh.get(o["id"] + " description") or "")[:200],
+            "obj": [{"t": o.get("type"),
+                     # 目标文案的翻译键是「纯 objective id」，不是 "<id> description"
+                     "d": (tasks_zh.get(o.get("description") or "")
+                           or tasks_zh.get(o.get("id", "") + " description") or "")[:200],
+                     "c": o.get("count"),
                      "opt": bool(o.get("optional"))}
                     for o in (t.get("objectives") or [])],
             "z": zones,
