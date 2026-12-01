@@ -26,6 +26,11 @@
     <b id="cur-map-name">载入中…</b><span class="caret">▾</span>
   </button>
 
+  <div class="viewtabs">
+    <button data-view="map" class="on">地图</button>
+    <button data-view="hideout">藏身处</button>
+  </div>
+
   <div id="floor-bar" class="floor-bar hidden"></div>
 
   <div class="spacer"></div>
@@ -109,6 +114,18 @@
 </aside>
 
 <div id="scrim" class="scrim hidden"></div>
+
+<!-- ============ 藏身处（局外） ============ -->
+<section id="hideout-view" class="hideout-view hidden">
+  <div class="hz-toolbar glass">
+    <div class="hz-title">藏身处建造</div>
+    <div class="hz-stats" id="hz-stats"></div>
+    <div class="spacer"></div>
+    <button class="chip on" id="hz-sort">可升级优先</button>
+    <button class="chip" id="hz-reset">重置</button>
+  </div>
+  <div id="hz-grid" class="hz-grid"></div>
+</section>
 
 <div id="detail" class="detail hidden"></div>
 <div id="tip" class="tip">载入中…</div>

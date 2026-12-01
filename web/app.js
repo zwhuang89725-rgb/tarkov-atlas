@@ -7,6 +7,7 @@
 const STORE_KEY = "atlas_tarkov_progress_v1";
 const ACTIVE_KEY = "atlas_tasksync_active_v1";    // 进行中任务（来自游戏日志的「开始」事件）
 const PIN_SCOPE_KEY = "atlas_pin_scope_v1";       // active=只画进行中，all=全画
+const HZ_KEY = "atlas_hideout_v1";                // 藏身处建造进度
 const ICON = (f, s = 22) => L.icon({
   iconUrl: "./icons/" + f, iconSize: [s, s], iconAnchor: [s / 2, s / 2], className: "mk",
 });
@@ -19,6 +20,10 @@ const S = {
   done: new Set(JSON.parse(localStorage.getItem(STORE_KEY) || "[]")),
   active: new Set(JSON.parse(localStorage.getItem(ACTIVE_KEY) || "[]")),
   pinScope: localStorage.getItem(PIN_SCOPE_KEY) || "active",
+  view: "map",                       // map | hideout
+  hideout: [],                       // 藏身处设施（build.py 编译）
+  hz: JSON.parse(localStorage.getItem(HZ_KEY) || "{}"),   // { stationId: {lv, got:{}} }
+  hzSort: "ready",
   filter: { q: "", trader: "", kappa: false, onlyMap: true, hideDone: false },
   layers: {
     extractPmc: true, extractScav: true, extractShared: true, extractTransit: true,
@@ -76,12 +81,13 @@ const LAYERS = [
 
 /* ---------------- 启动 ---------------- */
 async function boot() {
-  const [maps, tasks, traders] = await Promise.all([
+  const [maps, tasks, traders, hideout] = await Promise.all([
     fetch("./data/maps.json").then((r) => r.json()),
     fetch("./data/tasks.json").then((r) => r.json()),
     fetch("./data/traders.json").then((r) => r.json()),
+    fetch("./data/hideout.json").then((r) => r.json()).catch(() => []),
   ]);
-  S.maps = maps; S.tasks = tasks; S.traders = traders;
+  S.maps = maps; S.tasks = tasks; S.traders = traders; S.hideout = hideout || [];
   tasks.forEach((t) => S.taskById.set(t.id, t));
 
   renderMapList();
@@ -99,6 +105,7 @@ async function boot() {
       .forEach((b) => b.classList.add("hidden"));
   }
 
+  document.body.dataset.view = "map";
   openMap(S.maps.find((m) => m.key === "customs") || S.maps[0]);
 }
 
@@ -519,6 +526,162 @@ function drawTaskPins() {
   updateCounts();
 }
 
+/* ---------------- 藏身处（局外建造） ---------------- */
+function hzSave() {
+  localStorage.setItem(HZ_KEY, JSON.stringify(S.hz));
+}
+
+function hzOf(id) {
+  if (!S.hz[id]) S.hz[id] = { lv: 0, got: {} };
+  if (!S.hz[id].got) S.hz[id].got = {};
+  return S.hz[id];
+}
+
+// 算某设施「下一级」的需求与完成情况
+function hzNeed(st) {
+  const state = S.hz[st.id] || { lv: 0, got: {} };
+  const cur = state.lv || 0;
+  if (cur >= st.lv.length) return null;
+  const level = st.lv[cur];
+  const got = state.got || {};
+  const items = (level.items || []).map((it, i) => {
+    const key = level.l + "-" + i;
+    return { ...it, key, have: got[key] || 0 };
+  });
+  const stations = (level.st || []).map((d) => {
+    const dep = S.hideout.find((x) => x.n === d.n);
+    const have = dep ? ((S.hz[dep.id] || {}).lv || 0) : 0;
+    return { ...d, have, ok: have >= d.l };
+  });
+  const itemsOk = items.every((it) => it.have >= it.c);
+  const depsOk = stations.every((d) => d.ok);
+  return { cur, level, items, stations, traders: level.tr || [], skills: level.sk || [], itemsOk, depsOk, ok: itemsOk && depsOk };
+}
+
+function hzStats() {
+  let built = 0, total = 0, ready = 0;
+  S.hideout.forEach((st) => {
+    total += st.lv.length;
+    built += (S.hz[st.id] || {}).lv || 0;
+    const need = hzNeed(st);
+    if (need && need.ok) ready++;
+  });
+  return { built, total, ready };
+}
+
+function hzBump(stId, key, delta, needCount) {
+  const state = hzOf(stId);
+  const v = Math.max(0, Math.min(needCount, (state.got[key] || 0) + delta));
+  state.got[key] = v;
+  hzSave();
+  renderHideout();
+}
+
+function hzUpgrade(stId) {
+  const st = S.hideout.find((x) => x.id === stId);
+  if (!st) return;
+  const need = hzNeed(st);
+  if (!need || !need.ok) return;
+  const state = hzOf(stId);
+  state.lv = (state.lv || 0) + 1;
+  state.got = {};                 // 升完后清空本级的收集计数
+  hzSave();
+  renderHideout();
+  updateProgress();
+  tip(`${st.n} 升到 Lv.${state.lv}`);
+}
+
+function renderHideout() {
+  const grid = document.getElementById("hz-grid");
+  if (!grid) return;
+  if (!S.hideout.length) { grid.innerHTML = '<div class="hz-empty">没有藏身处数据，先跑一次 build.py</div>'; return; }
+
+  const rows = S.hideout.map((st) => ({ st, need: hzNeed(st) }));
+  if (S.hzSort === "ready") {
+    rows.sort((a, b) => {
+      const pa = a.need ? (a.need.ok ? 0 : a.need.itemsOk ? 1 : 2) : 3;
+      const pb = b.need ? (b.need.ok ? 0 : b.need.itemsOk ? 1 : 2) : 3;
+      return pa - pb || a.st.n.localeCompare(b.st.n, "zh");
+    });
+  } else {
+    rows.sort((a, b) => a.st.n.localeCompare(b.st.n, "zh"));
+  }
+
+  const money = (n) => n >= 10000 ? (n / 1000).toFixed(0) + "k" : String(n);
+  grid.innerHTML = rows.map(({ st, need }) => {
+    const cur = need ? need.cur : st.lv.length;
+    const lvText = need ? `Lv.${cur} / ${st.lv.length}` : "已满级";
+    const head = `<div class="hz-head">
+        ${st.icon ? `<img src="./${esc(st.icon)}" alt="">` : ""}
+        <div class="hz-name">${esc(st.n)}</div>
+        <span class="hz-lv${cur > 0 ? " on" : ""}">${lvText}</span>
+      </div>`;
+
+    if (!need) return `<div class="hz-card max">${head}<div class="hz-max">已满级</div></div>`;
+
+    const items = need.items.map((it) => `
+      <div class="hz-item${it.have >= it.c ? " ok" : ""}">
+        <span class="nm">${esc(it.n)}${it.fir ? ' <span class="fir">FIR</span>' : ""}</span>
+        <span class="need">${money(it.have)}/${money(it.c)}</span>
+        <span class="hz-step">
+          <button data-act="minus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}">−</button>
+          <button data-act="plus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}">＋</button>
+        </span>
+      </div>`).join("");
+
+    const deps = [
+      ...need.stations.map((d) => `<span class="${d.ok ? "" : "bad"}">${esc(d.n)} Lv.${d.have}/${d.l}</span>`),
+      ...need.traders.map((t) => `<span>${esc(t.n)} ${t.op || ">="} ${t.v}</span>`),
+      ...need.skills.map((k) => `<span>${esc(k.n)} Lv.${k.l}</span>`),
+    ].join("");
+
+    return `<div class="hz-card${need.ok ? " ready" : ""}">
+      ${head}
+      <div class="hz-next">下一级 Lv.${need.level.l} · 材料清单</div>
+      <div class="hz-items">${items || '<div class="hz-none">本级不需要材料，只需满足前置</div>'}</div>
+      ${deps ? `<div class="hz-deps">${deps}</div>` : ""}
+      <div class="hz-actions">
+        <button class="${need.ok ? "pri" : ""}" data-act="up" data-st="${st.id}" ${need.ok ? "" : "disabled"}>
+          ${need.ok ? "升到 Lv." + (cur + 1)
+            : (!need.itemsOk && !need.depsOk) ? "材料与前置都不满足"
+            : !need.itemsOk ? "材料未备齐" : "前置未满足"}
+        </button>
+      </div>
+    </div>`;
+  }).join("");
+
+  grid.querySelectorAll("button[data-act]").forEach((b) => {
+    b.onclick = () => {
+      const act = b.dataset.act, stId = b.dataset.st;
+      if (act === "up") return hzUpgrade(stId);
+      const max = +b.dataset.max;
+      hzBump(stId, b.dataset.key, act === "plus" ? 1 : -1, max);
+    };
+  });
+
+  const s = hzStats();
+  const el = document.getElementById("hz-stats");
+  if (el) el.innerHTML = `已建 <b>${s.built}</b>/${s.total} 级 · 可升级 <b>${s.ready}</b> 个设施`;
+}
+
+/* ---------------- 视图切换 ---------------- */
+function setView(v) {
+  S.view = v;
+  document.body.dataset.view = v;
+  document.querySelectorAll(".viewtabs button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.view === v);
+  });
+  const hz = document.getElementById("hideout-view");
+  if (hz) hz.classList.toggle("hidden", v !== "hideout");
+  if (v === "hideout") {
+    renderHideout();
+  } else if (S.map) {
+    setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
+  }
+  updateProgress();
+  toggleMapPop(false);
+}
+
 /* ---------------- 任务列表 ---------------- */
 function renderTraderFilter() {
   const sel = document.getElementById("trader");
@@ -606,13 +769,19 @@ function unmarkDoneBatch(ids) {
 }
 
 function updateProgress() {
+  const fill = document.getElementById("pg-fill");
+  const txt = document.getElementById("pg-text");
+  if (S.view === "hideout" && S.hideout.length) {
+    const s = hzStats();
+    if (fill) fill.style.width = (s.total ? (s.built / s.total) * 100 : 0).toFixed(1) + "%";
+    if (txt) txt.textContent = `藏身处 ${s.built}/${s.total} 级`;
+    return;
+  }
   const total = S.tasks.length;
   const done = S.tasks.filter((t) => S.done.has(t.id)).length;
   const kTotal = S.tasks.filter((t) => t.k).length;
   const kDone = S.tasks.filter((t) => t.k && S.done.has(t.id)).length;
-  const fill = document.getElementById("pg-fill");
   if (fill) fill.style.width = (total ? (done / total) * 100 : 0).toFixed(1) + "%";
-  const txt = document.getElementById("pg-text");
   if (txt) txt.textContent = `${done}/${total} · Kappa ${kDone}/${kTotal}`;
 }
 
@@ -723,6 +892,25 @@ function bindUI() {
     if (st.on) openDrawer();
   } catch {}
 
+  document.querySelectorAll(".viewtabs button").forEach((b) => {
+    b.onclick = () => setView(b.dataset.view);
+  });
+  const hzSort = document.getElementById("hz-sort");
+  if (hzSort) hzSort.onclick = () => {
+    S.hzSort = S.hzSort === "ready" ? "name" : "ready";
+    hzSort.classList.toggle("on", S.hzSort === "ready");
+    hzSort.textContent = S.hzSort === "ready" ? "可升级优先" : "按名称";
+    renderHideout();
+  };
+  const hzReset = document.getElementById("hz-reset");
+  if (hzReset) hzReset.onclick = () => {
+    if (!confirm("清空藏身处建造进度？只清本地记录，不影响游戏。")) return;
+    S.hz = {};
+    hzSave();
+    renderHideout();
+    updateProgress();
+  };
+
   const pinScopeBtn = document.getElementById("pin-scope");
   if (pinScopeBtn) {
     pinScopeBtn.onclick = () => {
@@ -757,6 +945,8 @@ window.atlasSetActive = (ids) => {
 window.atlasUnmarkDone = unmarkDoneBatch;
 window.atlasTip = tip;
 window.openDrawer = openDrawer;
+window.setView = setView;
+window.renderHideout = renderHideout;
 window.closeDrawer = closeDrawer;
 window.setDrawerTab = setDrawerTab;
 

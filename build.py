@@ -326,6 +326,61 @@ def main():
     traders = {tid: (traders_zh.get(tid + " Nickname") or traders_zh.get(tid + " name") or tid)
                for tid in {t["tr"] for t in out_tasks if t.get("tr")}}
 
+    print("[3.6/4] 编译藏身处")
+    hideout_raw = fetch("hideout")["data"]
+    hz_station_name = {}
+    for sid, st in hideout_raw.items():
+        hz_station_name[sid] = loc_idx.get(_lk(st.get("name"))) or st["normalizedName"]
+    icon_dir = os.path.join(WEB, "hideout")
+    os.makedirs(icon_dir, exist_ok=True)
+    hideout_out = []
+    for sid, st in hideout_raw.items():
+        levels = []
+        for lv in st.get("levels") or []:
+            items = []
+            for r in lv.get("itemRequirements") or []:
+                attrs = r.get("attributes") or {}
+                items.append({
+                    "id": r["item"], "n": item_cn(r["item"]), "c": r.get("count", 1),
+                    "fir": bool(attrs.get("foundInRaid")),
+                })
+            sts = [{"n": hz_station_name.get(r["station"], r["station"]), "l": r["level"]}
+                   for r in lv.get("stationLevelRequirements") or []]
+            trs = []
+            for r in lv.get("traderRequirements") or []:
+                tname = (traders_zh.get(r["trader"] + " Nickname")
+                         or traders_zh.get(r["trader"] + " name") or r.get("trader"))
+                trs.append({
+                    "n": tname,
+                    "t": r.get("requirementType") or "level",
+                    "op": r.get("compareMethod") or ">=",
+                    "v": r.get("value", r.get("level", 0)),
+                })
+            sks = [{"n": loc_idx.get(_lk(r.get("skill"))) or r.get("skill"), "l": r["level"]}
+                   for r in lv.get("skillRequirements") or []]
+            levels.append({
+                "l": lv["level"], "t": lv.get("constructionTime") or 0,
+                "items": items, "st": sts, "tr": trs, "sk": sks,
+            })
+        # 图标下载（离线可用）
+        icon_file = None
+        link = st.get("imageLink")
+        if link:
+            icon_file = "hideout/" + os.path.basename(link)
+            dst = os.path.join(WEB, icon_file.replace("/", os.sep))
+            if not os.path.exists(dst):
+                try:
+                    open(dst, "wb").write(fetch_bytes(link))
+                except Exception as e:
+                    print("   藏身处图标失败", st["normalizedName"], e)
+                    icon_file = None
+        hideout_out.append({
+            "id": sid, "n": hz_station_name.get(sid), "norm": st["normalizedName"],
+            "icon": icon_file, "lv": levels,
+        })
+    hideout_out.sort(key=lambda x: (len(x["lv"]), x["n"]))
+    print(f"   {len(hideout_out)} 个设施 / {sum(len(x['lv']) for x in hideout_out)} 个等级")
+
     print("[3.5/4] 补齐图标")
     def ensure_icons():
         dst_dir = os.path.join(WEB, "icons")
@@ -349,6 +404,7 @@ def main():
     dump("maps.json", out_maps)
     dump("tasks.json", out_tasks)
     dump("traders.json", traders)
+    dump("hideout.json", hideout_out)
     os.makedirs(os.path.join(WEB, "data", "markers"), exist_ok=True)
     total = 0
     for k, v in markers.items():

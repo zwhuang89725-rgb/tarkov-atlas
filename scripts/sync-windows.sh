@@ -4,6 +4,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# 本地私有配置（不进仓库）：WIN=... / APPDIR=...
+[ -f "$ROOT/scripts/sync.local.env" ] && . "$ROOT/scripts/sync.local.env"
+
 WIN="${WIN:?请用 WIN=user@host 指定目标机}"
 APPDIR="${APPDIR:?请用 APPDIR=... 指定桌面版 resources/app 目录}"
 SSH_OPTS="-o ConnectTimeout=8"

@@ -24,3 +24,9 @@ Thumbs.db
 
 # 旧版备份
 *.bak
+
+# 本地同步目标（含个人信息，不入库）
+scripts/sync.local.env
+
+# 藏身处图标（build.py 下载）
+web/hideout/

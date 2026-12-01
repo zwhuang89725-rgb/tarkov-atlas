@@ -294,3 +294,58 @@ a{color:var(--gold);text-decoration:none}
   .live{max-height:38vh}
   .layer-panel{max-height:30vh}
 }
+
+/* ---------- 视图切换（地图 / 藏身处） ---------- */
+.viewtabs{display:flex;gap:3px;background:rgba(255,255,255,.05);border:1px solid var(--glass-line);border-radius:9px;padding:3px;flex:0 0 auto}
+.viewtabs button{background:none;border:0;color:var(--dim);font-size:12px;padding:4px 12px;border-radius:7px;cursor:pointer;transition:.14s}
+.viewtabs button:hover{color:var(--txt)}
+.viewtabs button.on{background:rgba(200,170,100,.16);color:#f0e2bd}
+body[data-view="hideout"] .mapsel,
+body[data-view="hideout"] #floor-bar,
+body[data-view="hideout"] #btn-tasks,
+body[data-view="hideout"] #btn-fit,
+body[data-view="hideout"] #map-pop{display:none !important}
+/* 藏身处页面不显示地图相关浮层 */
+body[data-view="hideout"] #live-card,
+body[data-view="hideout"] #layer-card,
+body[data-view="hideout"] #map-strip,
+body[data-view="hideout"] #detail,
+body[data-view="hideout"] .leaflet-control-zoom{display:none !important}
+body[data-view="hideout"] #map{visibility:hidden}
+
+/* ---------- 藏身处 ---------- */
+.hideout-view{position:fixed;inset:0;z-index:650;background:#0a0c0e;overflow:auto;padding:76px 18px 26px}
+.hz-toolbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:8px 12px;margin-bottom:14px}
+.hz-title{font-size:14px;font-weight:600}
+.hz-stats{font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+.hz-stats b{color:var(--txt)}
+.hz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(322px,1fr));gap:12px;max-width:1640px;margin:0 auto}
+.hz-card{background:rgba(19,25,30,.94);border:1px solid var(--line);border-radius:13px;padding:12px 13px}
+.hz-card.ready{border-color:rgba(95,191,106,.42)}
+.hz-card.max{opacity:.7}
+.hz-head{display:flex;align-items:center;gap:9px}
+.hz-head img{width:30px;height:30px;object-fit:contain;flex:0 0 30px}
+.hz-name{font-size:13.5px;font-weight:600;flex:1}
+.hz-lv{font-size:10.5px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.07);color:var(--dim);white-space:nowrap}
+.hz-lv.on{background:rgba(95,191,106,.16);color:#bcd7b6}
+.hz-next{margin-top:9px;font-size:10.5px;color:var(--dim-2);letter-spacing:.6px}
+.hz-items{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.hz-item{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:7px;background:rgba(255,255,255,.03)}
+.hz-item.ok{background:rgba(95,191,106,.10)}
+.hz-item .nm{flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hz-item .fir{font-size:9px;color:#e2a45c;border:1px solid rgba(226,164,92,.4);border-radius:3px;padding:0 3px;flex:0 0 auto}
+.hz-item .need{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+.hz-item.ok .need{color:#8fd08f}
+.hz-step{display:flex;gap:3px;flex:0 0 auto}
+.hz-step button{width:20px;height:20px;border-radius:5px;background:rgba(255,255,255,.06);border:1px solid var(--glass-line);color:var(--dim);cursor:pointer;font-size:12px;line-height:1;display:grid;place-items:center}
+.hz-step button:hover{color:var(--gold);border-color:rgba(200,170,100,.4)}
+.hz-deps{margin-top:7px;display:flex;flex-wrap:wrap;gap:8px;font-size:10.5px;color:var(--dim-2)}
+.hz-deps .bad{color:#e0574f}
+.hz-actions{margin-top:10px;display:flex;gap:7px}
+.hz-actions button{flex:1;padding:6px 0;border-radius:8px;font-size:12px;cursor:pointer;background:rgba(255,255,255,.05);border:1px solid var(--glass-line);color:var(--dim)}
+.hz-actions button.pri{background:rgba(95,191,106,.16);border-color:rgba(95,191,106,.45);color:#cfe9c9}
+.hz-actions button:disabled{opacity:.4;cursor:not-allowed}
+.hz-max{margin-top:10px;font-size:11.5px;color:#8fd08f;text-align:center;padding:4px 0}
+.hz-empty{color:var(--dim-2);text-align:center;padding:40px 0}
+.hz-none{color:var(--dim-2);font-size:11px;padding:6px 2px}
+@media (max-width:900px){.hz-grid{grid-template-columns:1fr}.hideout-view{padding:72px 10px 20px}}

@@ -343,6 +343,15 @@ app.whenReady().then(async () => {
       setTimeout(async () => {
         try {
           await new Promise((r) => setTimeout(r, 1500));
+          // 自检：--view=map|hideout 先切视图
+          const viewArg = process.argv.find((a) => a.startsWith("--view="));
+          if (viewArg) {
+            const v = viewArg.split("=")[1];
+            await win.webContents.executeJavaScript(
+              `(function(){ if (window.setView) window.setView(${JSON.stringify(v)}); return 1; })()`
+            ).catch(() => {});
+            await new Promise((r) => setTimeout(r, 700));
+          }
           // 自检：--panel=tasks|locate|sync 先把抽屉切到指定页签再截图
           const panelArg = process.argv.find((a) => a.startsWith("--panel="));
           if (panelArg) {
