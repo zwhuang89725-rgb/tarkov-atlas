@@ -9,6 +9,9 @@
 
 全部离线可用，不上传任何数据，不读游戏内存、不注入进程、不修改游戏文件。
 
+> **想直接用？** 到 [Releases](https://github.com/zwhuang89725-rgb/tarkov-atlas/releases/latest) 下载
+> `TarkovAtlas-1.0.0-win64.zip`，解压双击 `TarkovAtlas.exe` 即可，不用装 Node（Windows 10/11 x64）。
+
 ![界面](docs/screenshots/overview.png)
 
 | 形态 | 需要什么 | 能力 |
