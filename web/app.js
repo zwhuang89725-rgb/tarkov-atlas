@@ -32,6 +32,7 @@ const S = {
   },
   counts: {},
   floor: 0,
+  floorList: [],          // 从 SVG 推断出的楼层组 [{id,label}]
 };
 
 /* ---------------- 坐标系统 ---------------- */
@@ -98,7 +99,6 @@ async function boot() {
   syncFilterChips();
   renderLegend();
   updateProgress();
-  renderMapStrip();
 
   // 网页版没有截图定位/日志同步，隐藏对应页签
   if (!(window.atlas && window.atlas.isDesktop)) {
@@ -158,27 +158,6 @@ function renderLiveCard() {
     });
   }
   if (more) more.textContent = list.length > 3 ? `+ 本图还有 ${list.length - 3} 个进行中` : "";
-}
-
-/* ---------------- 右下：地图缩略条 ---------------- */
-function renderMapStrip() {
-  const box = document.getElementById("strip-list");
-  if (!box || !S.maps.length) return;
-  const cur = S.current && S.current.norm;
-  const order = S.maps.slice().sort((a, b) =>
-    (a.norm === cur ? -1 : 0) - (b.norm === cur ? -1 : 0));
-  const pick = order.slice(0, 5);
-  box.innerHTML = pick.map((m) =>
-    `<div class="thumb${m.norm === cur ? " on" : ""}" data-key="${m.key}|${m.norm}">${esc(m.name)}</div>`).join("") +
-    `<div class="thumb more" id="strip-more">+${Math.max(0, S.maps.length - pick.length)}</div>`;
-  box.querySelectorAll(".thumb[data-key]").forEach((el) => {
-    el.onclick = () => {
-      const m = S.maps.find((x) => x.key + "|" + x.norm === el.dataset.key);
-      if (m) openMap(m);
-    };
-  });
-  const more = document.getElementById("strip-more");
-  if (more) more.onclick = () => toggleMapPop(true);
 }
 
 /* ---------------- 地图弹层 / 抽屉 ---------------- */
@@ -326,13 +305,65 @@ async function openMap(cfg) {
       const svg = doc.documentElement;
       svg.removeAttribute("width"); svg.removeAttribute("height");
       svg.style.width = "100%"; svg.style.height = "100%";
-      const baseLayerId = cfg.svgLayer || "Ground_Level";
-      [...svg.querySelectorAll("g[id]")].forEach((g) => {
-        if (g.id === baseLayerId) return;                       // 地面层永远显示
-        if (!/Level|Floor|Underground/.test(g.id)) return;
-        g.style.display = "none";
-        S.floors[g.id] = g;
+      // 楼层：优先用 SVG 自带的 data-layer 标注（Shebuka 的规范），
+      // 没有标注的图（立交桥/终端/森林）再回退到"主组 + 后续兄弟组"结构推断。
+      const FALLBACK_MAIN = /^(ground_level|ground_floor|first_floor|second_floor|third_floor|fourth_floor|fifth_floor|sixth_floor|roof|underground_level|underground|basement|bunkers)$/i;
+      const ALWAYS_RE = /^(ground|trees|river|border|outdoors|limit|limits|water|streams|terrain|terrains|gravel|rocks|roads|dirt_roads|normal_roads|main_roads|high_roads|highways|pavement|railway|train_tracks|fence|powerlines|powerline_towers|base_terrain|structure|garage|ramps|big_ramps|buildings|danger)$/i;
+
+      const layerNodes = [...svg.querySelectorAll("g[data-layer]")];
+      const buckets = new Map();     // layerId -> { els:[g], keep:[layerId] }
+
+      if (layerNodes.length) {
+        layerNodes.forEach((g) => {
+          const id = g.getAttribute("data-layer");
+          if (!id || buckets.has(id)) return;
+          const keep = g.getAttribute("data-keep-with-group");
+          buckets.set(id, { els: [g], keep: keep ? [keep] : [] });
+        });
+      } else {
+        // 回退：只看 SVG 顶层的 g（嵌套子组不参与分层）
+        let cur = null;
+        [...svg.children].forEach((g) => {
+          if (g.tagName.toLowerCase() !== "g" || !g.id) return;
+          const k = g.id.toLowerCase();
+          if (ALWAYS_RE.test(k)) return;              // 地形常驻
+          if (FALLBACK_MAIN.test(k)) {
+            cur = g.id;
+            if (!buckets.has(cur)) buckets.set(cur, { els: [], keep: [] });
+            buckets.get(cur).els.push(g);
+          } else if (cur) {
+            buckets.get(cur).els.push(g);             // 附属组跟随当前层
+          }
+        });
+      }
+
+      const ORDER = ["ground_level", "ground_floor", "first_floor", "second_floor", "third_floor",
+        "fourth_floor", "fifth_floor", "sixth_floor", "roof", "underground_level", "underground",
+        "basement", "bunkers"];
+      const keys = [...buckets.keys()].sort((a, b) => {
+        const ia = ORDER.indexOf(a.toLowerCase()), ib = ORDER.indexOf(b.toLowerCase());
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
       });
+
+      S.floors = {};
+      S.floorList = [];
+      let upCount = 0;
+      keys.forEach((k) => {
+        const low = k.toLowerCase();
+        let label;
+        if (/underground|basement|bunker/.test(low)) label = "地下";
+        else if (/ground/.test(low)) label = "地面";
+        else if (low === "roof") label = "屋顶";
+        else { upCount += 1; label = (upCount + 1) + "F"; }
+        S.floors[k] = buckets.get(k);
+        S.floorList.push({ id: k, label: label });
+      });
+
+      if (S.floorList.length) {
+        const gi = S.floorList.findIndex((f) => /ground/i.test(f.id));
+        S.floor = gi >= 0 ? gi : 0;
+        applyFloor();      // 内部会隐藏非当前层
+      }
       S.svg = svg;
       S.base = L.svgOverlay(svg, bounds, { interactive: false }).addTo(map);
     } catch (e) { tip("底图载入失败：" + cfg.svg); }
@@ -352,7 +383,6 @@ async function openMap(cfg) {
   await drawAll();
   renderTaskList();
   renderLiveCard();
-  renderMapStrip();
   closeDetail();
   const t = document.getElementById("tip");
   if (t) t.classList.add("hidden");
@@ -366,13 +396,14 @@ async function openMap(cfg) {
 
 function renderFloorBar() {
   const bar = document.getElementById("floor-bar");
-  const layers = S.current.layers || [];
+  if (!bar) return;
+  const list = S.floorList || [];
   bar.innerHTML = "";
-  if (!layers.length) { bar.classList.add("hidden"); return; }
+  if (list.length <= 1) { bar.classList.add("hidden"); return; }
   bar.classList.remove("hidden");
-  const mk = (label, i) => {
+  list.forEach((f, i) => {
     const b = document.createElement("button");
-    b.textContent = label;
+    b.textContent = f.label;
     if (i === S.floor) b.classList.add("on");
     b.onclick = () => {
       S.floor = i;
@@ -382,24 +413,26 @@ function renderFloorBar() {
       drawAll();
     };
     bar.appendChild(b);
-  };
-  const shortFloor = (n) => {
-    if (!n) return "楼层";
-    const m = String(n).match(/(\d+)/);
-    if (/underground|basement/i.test(n)) return "地下";
-    return m ? m[1] + "F" : n;
-  };
-  mk("地面", 0);
-  layers.forEach((l, i) => mk(shortFloor(l.name), i + 1));
-  applyFloor();
+  });
 }
 
 function applyFloor() {
-  const layers = S.current.layers || [];
-  const active = S.floor > 0 ? layers[S.floor - 1] : null;
-  const activeId = active && active.svgLayer;
-  Object.entries(S.floors).forEach(([id, g]) => {
-    g.style.display = id === activeId ? "" : "none";
+  const list = S.floorList || [];
+  if (!list.length) return;
+  const idx = Math.max(0, Math.min(S.floor, list.length - 1));
+  const active = list[idx];
+  const show = new Set([active.id]);
+  const keep = (S.floors[active.id] || {}).keep || [];
+  keep.forEach((k) => show.add(k));          // 有些层要跟地面一起显示（楼轮廓叠地形）
+
+  Object.entries(S.floors).forEach(([key, v]) => {
+    const on = show.has(key);
+    const isActive = key === active.id;
+    (v.els || []).forEach((g) => {
+      g.style.display = on ? "" : "none";
+      // 保留作参照的层（地面）压暗，当前层正常亮度 → 一眼能看出切了层
+      g.style.opacity = on ? (isActive ? "1" : "0.28") : "";
+    });
   });
 }
 
@@ -1050,6 +1083,28 @@ function bindUI() {
     renderHideout();
     updateProgress();
   };
+
+  // 左侧两个浮卡的折叠（状态记住）
+  const FOLD_KEY = "atlas_fold_v1";
+  const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "{}"); } catch { return {}; } })();
+  const applyFold = (card, on) => {
+    card.classList.toggle("folded", on);
+    const b = card.querySelector(".fold");
+    if (b) b.textContent = on ? "+" : "−";
+  };
+  [["live", "live-card", "live-fold"], ["layer", "layer-card", "layer-fold"]].forEach(([key, cardId, btnId]) => {
+    const card = document.getElementById(cardId);
+    const btn = document.getElementById(btnId);
+    if (!card || !btn) return;
+    applyFold(card, !!folds[key]);
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const on = !card.classList.contains("folded");
+      applyFold(card, on);
+      folds[key] = on ? 1 : 0;
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch {}
+    };
+  });
 
   const pinScopeBtn = document.getElementById("pin-scope");
   if (pinScopeBtn) {
