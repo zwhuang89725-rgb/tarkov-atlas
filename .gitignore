@@ -1,0 +1,26 @@
+# ---- 构建缓存 / 产物（体积大，build.py 可重新生成）----
+data/
+web/data/
+web/maps/
+web/icons/
+desktop/renderer/
+
+# ---- 上游源码 clone（只为读坐标数学，211MB）----
+tarkov-dev-src/
+
+# ---- 依赖与运行产物 ----
+node_modules/
+package-lock.json
+*.log
+*.tmp
+
+# ---- 个人验证产物（截图/自检 dump）----
+docs/ui-preview/
+
+
+# ---- 系统 ----
+.DS_Store
+Thumbs.db
+
+# 旧版备份
+*.bak

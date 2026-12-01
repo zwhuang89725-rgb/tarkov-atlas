@@ -1,0 +1,445 @@
+// TarkovAtlas · Electron 主进程
+// 职责：开窗口 / 监视塔科夫截图目录 / 解析文件名坐标 / 推给界面
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const { execFile } = require("child_process");
+const { TASK_STATUS, parseTaskEvents } = require("./logparser");
+
+let win = null;
+let watchDir = null;
+let watcher = null;
+let lastFile = null;
+
+const DEFAULT_SHOT_DIR = path.join(
+  os.homedir(), "Documents", "Escape from Tarkov", "Screenshots"
+);
+
+// 文件名格式（EFT 1.0）：
+//   2026-08-04[19-19]_103.09, 23.61, -86.76_0.01132, -0.65048, 0.00969, 0.75938_10.26 (0).png
+//   时间_位置xyz_四元数xyzw_视场角.png   （部分老版本中间会多一段地图名）
+function parseShotName(name) {
+  const base = name.replace(/\.(png|jpg|jpeg)$/i, "");
+  const parts = base.split("_");
+  if (parts.length < 3) return null;
+  const numList = (s) =>
+    s.split(",").map((v) => parseFloat(v.trim())).filter((v) => !Number.isNaN(v));
+  let pos = null, quat = null, fov = null;
+  for (let i = 1; i < parts.length; i++) {
+    const nums = numList(parts[i]);
+    if (!pos && nums.length === 3) pos = nums;
+    else if (!quat && nums.length === 4) quat = nums;
+    else if (fov === null && nums.length === 1) fov = nums[0];
+  }
+  if (!pos) return null;
+  // 老版本文件名里带地图名（如 _customs_）
+  const mapHint = parts.slice(1).find((p) => /^[a-z][a-z0-9-]+$/.test(p.trim())) || null;
+  return { file: name, x: pos[0], y: pos[1], z: pos[2], quat, fov, mapHint, mtime: null };
+}
+
+function scanOnce(dir, notify = true) {
+  let files;
+  try {
+    files = fs.readdirSync(dir).filter((f) => /\.(png|jpe?g)$/i.test(f));
+  } catch (e) {
+    return null;
+  }
+  if (!files.length) return null;
+  // 取最新一张
+  let newest = null, newestTime = 0;
+  for (const f of files) {
+    const p = path.join(dir, f);
+    let st;
+    try { st = fs.statSync(p); } catch { continue; }
+    if (st.mtimeMs > newestTime) { newestTime = st.mtimeMs; newest = f; }
+  }
+  if (!newest) return null;
+  const parsed = parseShotName(newest);
+  if (!parsed) return null;
+  parsed.mtime = newestTime;
+  if (lastFile !== newest) {
+    lastFile = newest;
+    if (notify) send("position", parsed);
+  }
+  return parsed;
+}
+
+function send(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function log(...args) {
+  try {
+    fs.appendFileSync(path.join(app.getPath("userData"), "watch.log"),
+      new Date().toISOString() + " " + args.join(" ") + "\n");
+  } catch {}
+}
+
+// Windows 上 fs.watch 对部分目录不触发，改用 1 秒轮询最新文件（更稳）
+function startWatch(dir) {
+  stopWatch();
+  watchDir = dir;
+  if (!dir) return;
+  let lastMtime = 0;
+  scanOnce(dir, false); // 初始化 lastFile
+  try { lastMtime = latestMtime(dir); } catch {}
+  log("watch start", dir, "lastMtime", lastMtime);
+  let ticks = 0;
+  watcher = setInterval(() => {
+    ticks++;
+    if (ticks % 5 === 0) log("tick", ticks, "latest", latestMtime(dir));
+    try {
+      const m = latestMtime(dir);
+      if (m > lastMtime) {
+        lastMtime = m;
+        const f = scanOnce(dir, true);
+        log("poll new file", f && f.file, f && f.x, f && f.z);
+      }
+    } catch (e) { log("poll error", String(e)); }
+  }, 1000);
+}
+
+function latestMtime(dir) {
+  let newest = 0;
+  for (const f of fs.readdirSync(dir)) {
+    if (!/\.(png|jpe?g)$/i.test(f)) continue;
+    try {
+      const st = fs.statSync(path.join(dir, f));
+      if (st.mtimeMs > newest) newest = st.mtimeMs;
+    } catch {}
+  }
+  return newest;
+}
+
+function stopWatch() {
+  if (watcher) { clearInterval(watcher); watcher = null; }
+}
+
+/* ================= 任务进度：解析游戏日志 =================
+ * 塔科夫的任务开始/失败/完成，服务端会推一条 ChatMessageReceived，
+ * 落在 <游戏目录>/Logs/log_<时间>/...push-notifications_000.log 里：
+ *   message.type 10=开始 11=失败 12=完成，templateId = "<任务ID> successMessageText"
+ * 只读日志文件，不碰游戏进程/内存。
+ */
+let logDir = null;
+let logTimer = null;
+const seenEvents = new Set();   // eventId 去重，防止重扫重复推送
+const fileSize = new Map();     // 文件 -> 已读字节数
+
+function cfgPath() { return path.join(app.getPath("userData"), "atlas-config.json"); }
+function loadCfg() {
+  try { return JSON.parse(fs.readFileSync(cfgPath(), "utf8")); } catch { return {}; }
+}
+function saveCfg(patch) {
+  const c = { ...loadCfg(), ...patch };
+  try { fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); } catch {}
+  return c;
+}
+
+function listSessions(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^log_\d{4}/.test(d.name))
+      .map((d) => d.name).sort();
+  } catch { return []; }
+}
+
+function notifFile(dir, session) {
+  try {
+    const full = path.join(dir, session);
+    const f = fs.readdirSync(full).find((n) => n.includes("push-notifications"));
+    return f ? path.join(full, f) : null;
+  } catch { return null; }
+}
+
+// 只读文件增量（大小没变就跳过），返回新事件
+function scanFile(file) {
+  let st;
+  try { st = fs.statSync(file); } catch { return []; }
+  if (!st.size || fileSize.get(file) === st.size) return [];
+  fileSize.set(file, st.size);
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch { return []; }
+  const evs = [];
+  for (const ev of parseTaskEvents(text)) {
+    if (seenEvents.has(ev.id)) continue;
+    seenEvents.add(ev.id);
+    evs.push(ev);
+  }
+  return evs;
+}
+
+function logEnv() {
+  const exists = !!(logDir && fs.existsSync(logDir));
+  return {
+    logDir,
+    exists,
+    sessions: exists ? listSessions(logDir).length : 0,
+    events: seenEvents.size,
+  };
+}
+
+function startLogWatch(dir) {
+  if (logTimer) { clearInterval(logTimer); logTimer = null; }
+  logDir = dir || null;
+  if (!logDir || !fs.existsSync(logDir)) { log("logwatch: no log dir"); send("log-env", logEnv()); return; }
+  saveCfg({ logDir });
+
+  // 首次全量回填：按会话时间顺序把历史任务事件都读一遍
+  const all = [];
+  for (const s of listSessions(logDir)) {
+    const f = notifFile(logDir, s);
+    if (!f) continue;
+    for (const ev of scanFile(f)) { ev.session = s; all.push(ev); }
+  }
+  all.sort((a, b) => String(a.ts || "").localeCompare(String(b.ts || "")));
+  if (all.length) send("task-events", { events: all.slice(-4000), backfill: true });
+  send("log-env", logEnv());
+  log("logwatch start", logDir, "backfill", all.length);
+
+  // 之后只盯最新一场会话的推送日志
+  logTimer = setInterval(() => {
+    try {
+      const ss = listSessions(logDir);
+      const last = ss[ss.length - 1];
+      if (!last) return;
+      const f = notifFile(logDir, last);
+      if (!f) return;
+      const evs = scanFile(f).map((e) => ({ ...e, session: last }));
+      if (evs.length) {
+        log("task events", evs.length);
+        send("task-events", { events: evs });
+        send("log-env", logEnv());
+      }
+    } catch (e) { log("logwatch error", String(e)); }
+  }, 2000);
+}
+
+// 找游戏目录：配置 → 扫盘（游戏常以管理员启动，读不到进程路径）→ 进程路径
+function scanForLogDir(cb) {
+  const roots = [];
+  for (const d of "CDEFGH") {
+    const r = d + ":\\";
+    if (fs.existsSync(r)) roots.push(r);
+  }
+  const skipC = /^(Windows|Program Files|Program Files \(x86\)|ProgramData|Users|Recovery|PerfLogs|\$Recycle\.Bin|System Volume Information)$/i;
+  const hits = [];
+  const hasGame = (dir) => fs.existsSync(path.join(dir, "EscapeFromTarkov.exe")) &&
+                        fs.existsSync(path.join(dir, "Logs"));
+  for (const root of roots) {
+    let entries = [];
+    try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      if (root === "C:\\" && skipC.test(e.name)) continue;
+      const dir = path.join(root, e.name);
+      if (hasGame(dir)) { hits.push(path.join(dir, "Logs")); continue; }
+      let subs = [];
+      try { subs = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+      for (const s of subs) {
+        if (!s.isDirectory()) continue;
+        const d2 = path.join(dir, s.name);
+        if (hasGame(d2)) hits.push(path.join(d2, "Logs"));
+      }
+    }
+  }
+  if (!hits.length) return cb(null);
+  // 多份就取最近还在写的那份
+  const newest = (d) => {
+    try {
+      return Math.max(0, ...fs.readdirSync(d, { withFileTypes: true })
+        .filter((x) => x.isDirectory())
+        .map((x) => fs.statSync(path.join(d, x.name)).mtimeMs));
+    } catch { return 0; }
+  };
+  hits.sort((a, b) => newest(b) - newest(a));
+  cb(hits[0]);
+}
+
+function detectLogDir(cb) {
+  const cfg = loadCfg();
+  if (cfg.logDir && fs.existsSync(cfg.logDir)) return cb(cfg.logDir);
+  scanForLogDir((found) => {
+    if (found) { log("log dir by scan", found); return cb(found); }
+    execFile("powershell", ["-NoProfile", "-Command",
+      "(Get-Process EscapeFromTarkov -ErrorAction SilentlyContinue | Select-Object -First 1).Path"],
+      { windowsHide: true, timeout: 10000 }, (_err, stdout) => {
+        const p = String(stdout || "").trim();
+        if (p && /EscapeFromTarkov\.exe$/i.test(p)) {
+          const d = path.join(path.dirname(p), "Logs");
+          if (fs.existsSync(d)) return cb(d);
+        }
+        log("log dir not found");
+        cb(null);
+      });
+  });
+}
+
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1500, height: 920, minWidth: 900, minHeight: 620,
+    backgroundColor: "#0f1113",
+    title: "TarkovAtlas",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.loadFile(path.join(__dirname, "renderer", "index.html"));
+  win.webContents.on("console-message", (_e, level, message) => {
+    log("console[" + level + "]", String(message).slice(0, 300));
+  });
+  win.on("closed", () => { win = null; });
+}
+
+app.whenReady().then(async () => {
+  createWindow();
+  log("argv", process.argv.join(" "));
+
+  // 自检模式：--snap=<png路径> 启动后抓窗口截图再退出（远程验证用）
+  const snapArg = process.argv.find((a) => a.startsWith("--snap="));
+
+  const argDir = process.argv.find((a) => a.startsWith("--shots="));
+  const dir = argDir ? argDir.split("=")[1] : DEFAULT_SHOT_DIR;
+  const exists = fs.existsSync(dir);
+  startWatch(exists ? dir : null);
+  const first = exists ? scanOnce(dir, false) : null;
+
+  win.webContents.once("did-finish-load", () => {
+    send("env", {
+      shotDir: dir,
+      dirExists: exists,
+      firstShot: first,
+      appVersion: app.getVersion(),
+      onTop: win.isAlwaysOnTop(),
+    });
+    if (first) send("position", first);
+
+    // 任务进度：等界面挂好监听再开始读日志（否则回填事件会丢）
+    const logsArg = process.argv.find((a) => a.startsWith("--logs="));
+    setTimeout(() => {
+      send("log-env", logEnv());
+      if (logsArg) startLogWatch(logsArg.split("=")[1]);
+      else detectLogDir((d) => startLogWatch(d));
+    }, 800);
+
+    const mapArg = process.argv.find((a) => a.startsWith("--map="));
+    if (mapArg) {
+      setTimeout(() => {
+        const name = mapArg.split("=")[1];
+        win.webContents.executeJavaScript(`window.openMapByName && window.openMapByName("${name}")`)
+          .catch(() => {});
+      }, 2500);
+    }
+
+    if (snapArg) {
+      const out = snapArg.split("=")[1];
+      const afterArg = process.argv.find((a) => a.startsWith("--snapafter="));
+      const delay = afterArg ? parseInt(afterArg.split("=")[1], 10) : 4500;
+      setTimeout(async () => {
+        try {
+          await new Promise((r) => setTimeout(r, 1500));
+          // 自检：--panel=tasks|locate|sync 先把抽屉切到指定页签再截图
+          const panelArg = process.argv.find((a) => a.startsWith("--panel="));
+          if (panelArg) {
+            const tab = panelArg.split("=")[1];
+            await win.webContents.executeJavaScript(
+              `(function(){ if (window.openDrawer) window.openDrawer(${JSON.stringify(tab)}); return 1; })()`
+            ).catch(() => {});
+            await new Promise((r) => setTimeout(r, 900));
+          }
+          const img = await win.webContents.capturePage();
+          fs.writeFileSync(out, img.toPNG());
+          const dumpArg = process.argv.find((a) => a.startsWith("--dump="));
+          if (dumpArg) {
+            try {
+              const info = await win.webContents.executeJavaScript(
+                `JSON.stringify({pm: document.querySelectorAll('.pm').length,
+                  collapse: document.querySelectorAll('.player-icon').length,
+                  map: window.ATLAS && window.ATLAS.current && window.ATLAS.current.norm,
+                  playerMap: window.__atlasPlayerMap || null,
+                  markers: window.ATLAS && window.ATLAS.markerLayer && window.ATLAS.markerLayer.getLayers().length,
+                  taskPanel: !!document.getElementById('tasksync-panel'),
+                  tsStatus: (document.getElementById('ts-status') || {}).innerText || '',
+                  tsFeedLen: (document.getElementById('ts-feed') || {}).innerText || '',
+                  doneCount: window.ATLAS && window.ATLAS.done && window.ATLAS.done.size,
+                  activeCount: window.ATLAS && window.ATLAS.active && window.ATLAS.active.size,
+                  pinScope: window.ATLAS && window.ATLAS.pinScope,
+                  pinsOnMap: window.ATLAS && window.ATLAS.counts && window.ATLAS.counts.taskPins,
+                  progress: (document.getElementById('pg-text') || {}).textContent || ''})`);
+              fs.writeFileSync(dumpArg.split("=")[1], info);
+            } catch (e) { console.log("DUMP_FAIL " + e.message); }
+          }
+          console.log("SNAP_OK " + out);
+        } catch (e) {
+          console.log("SNAP_FAIL " + (e && e.message));
+        } finally {
+          app.quit();
+        }
+      }, delay);
+    }
+  });
+
+  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+
+app.on("window-all-closed", () => { stopWatch(); if (logTimer) clearInterval(logTimer); app.quit(); });
+
+// ---------- IPC ----------
+ipcMain.handle("pick-dir", async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: "选择塔科夫截图目录",
+    properties: ["openDirectory"],
+    defaultPath: watchDir || DEFAULT_SHOT_DIR,
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const dir = r.filePaths[0];
+  startWatch(dir);
+  const first = scanOnce(dir, false);
+  return { dir, firstShot: first };
+});
+
+ipcMain.handle("rescan", () => {
+  if (!watchDir) return null;
+  const f = scanOnce(watchDir, true);
+  return f;
+});
+
+ipcMain.handle("get-env", () => ({
+  shotDir: watchDir, dirExists: !!watchDir && fs.existsSync(watchDir),
+}));
+
+ipcMain.handle("toggle-top", () => {
+  if (!win) return false;
+  const next = !win.isAlwaysOnTop();
+  win.setAlwaysOnTop(next, "screen-saver");
+  return next;
+});
+
+ipcMain.handle("open-dir", () => {
+  if (watchDir) shell.openPath(watchDir);
+});
+
+// ---------- 任务进度 IPC ----------
+ipcMain.handle("log-env", () => logEnv());
+
+ipcMain.handle("pick-log-dir", async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: "选择塔科夫 Logs 目录（游戏目录下的 Logs）",
+    properties: ["openDirectory"],
+    defaultPath: logDir || loadCfg().logDir || undefined,
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  startLogWatch(r.filePaths[0]);
+  return logEnv();
+});
+
+ipcMain.handle("rescan-logs", () => {
+  fileSize.clear();      // 强制重读所有会话文件
+  startLogWatch(logDir);
+  return logEnv();
+});

@@ -1,0 +1,763 @@
+/* TarkovAtlas · 前端主逻辑
+ * 坐标数学与 tarkov.dev 一致（MIT）：
+ *   CRS = L.CRS.Simple + L.Transformation(t[0], t[1], t[2]*-1, t[3])
+ *   projection 先按 coordinateRotation 绕原点旋转再投影；点位 latLng=(z,x)
+ */
+
+const STORE_KEY = "atlas_tarkov_progress_v1";
+const ACTIVE_KEY = "atlas_tasksync_active_v1";    // 进行中任务（来自游戏日志的「开始」事件）
+const PIN_SCOPE_KEY = "atlas_pin_scope_v1";       // active=只画进行中，all=全画
+const ICON = (f, s = 22) => L.icon({
+  iconUrl: "./icons/" + f, iconSize: [s, s], iconAnchor: [s / 2, s / 2], className: "mk",
+});
+
+const S = {
+  maps: [], tasks: [], traders: {}, taskById: new Map(),
+  current: null, map: null,
+  base: null, svg: null, floors: {},
+  markerLayer: null, zoneLayer: null, hlLayer: null,
+  done: new Set(JSON.parse(localStorage.getItem(STORE_KEY) || "[]")),
+  active: new Set(JSON.parse(localStorage.getItem(ACTIVE_KEY) || "[]")),
+  pinScope: localStorage.getItem(PIN_SCOPE_KEY) || "active",
+  filter: { q: "", trader: "", kappa: false, onlyMap: true, hideDone: false },
+  layers: {
+    extractPmc: true, extractScav: true, extractShared: true, extractTransit: true,
+    spawnPmc: false, spawnScav: false, spawnBoss: false,
+    taskPins: true, containers: false, locks: true, hazards: true,
+  },
+  counts: {},
+  floor: 0,
+};
+
+/* ---------------- 坐标系统 ---------------- */
+function applyRotation(latLng, rotation) {
+  if (!latLng.lat && !latLng.lng) return L.latLng(0, 0);
+  if (!rotation) return latLng;
+  const a = (rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const x = latLng.lng, y = latLng.lat;
+  return L.latLng(x * s + y * c, x * c - y * s);
+}
+function makeCRS(cfg) {
+  const t = cfg.transform || [1, 0, 1, 0], rot = cfg.rotation || 0;
+  return L.extend({}, L.CRS.Simple, {
+    transformation: new L.Transformation(t[0], t[1], t[2] * -1, t[3]),
+    projection: L.extend({}, L.Projection.LonLat, {
+      project: (l) => L.Projection.LonLat.project(applyRotation(l, rot)),
+      unproject: (p) => applyRotation(L.Projection.LonLat.unproject(p), -rot),
+    }),
+  });
+}
+const ll = (x, z) => L.latLng(z, x);
+const toBounds = (b) => L.latLngBounds([b[0][1], b[0][0]], [b[1][1], b[1][0]]);
+const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ---------------- 图层定义 ---------------- */
+const LAYERS = [
+  { g: "撤离点", items: [
+    { k: "extractPmc", label: "PMC 撤离", icon: "extract_pmc.png" },
+    { k: "extractScav", label: "Scav 撤离", icon: "extract_scav.png" },
+    { k: "extractShared", label: "共享撤离", icon: "extract_shared.png" },
+    { k: "extractTransit", label: "转移点", icon: "extract_transit.png" },
+  ]},
+  { g: "刷新点", items: [
+    { k: "spawnPmc", label: "PMC 出生点", icon: "spawn_pmc.png" },
+    { k: "spawnScav", label: "Scav 出生点", icon: "spawn_scav.png" },
+    { k: "spawnBoss", label: "Boss 出生点", icon: "spawn_boss.png" },
+  ]},
+  { g: "任务", items: [
+    { k: "taskPins", label: "任务标点", icon: "quest_objective.png" },
+  ]},
+  { g: "物资与环境", items: [
+    { k: "containers", label: "战利品容器", icon: "container_crate.png" },
+    { k: "locks", label: "上锁的门", icon: "lock.png" },
+    { k: "hazards", label: "危险区 / 雷区", icon: "hazard.png" },
+  ]},
+];
+
+/* ---------------- 启动 ---------------- */
+async function boot() {
+  const [maps, tasks, traders] = await Promise.all([
+    fetch("./data/maps.json").then((r) => r.json()),
+    fetch("./data/tasks.json").then((r) => r.json()),
+    fetch("./data/traders.json").then((r) => r.json()),
+  ]);
+  S.maps = maps; S.tasks = tasks; S.traders = traders;
+  tasks.forEach((t) => S.taskById.set(t.id, t));
+
+  renderMapList();
+  renderLayerPanel();
+  renderTraderFilter();
+  updatePinScopeUI();
+  bindUI();
+  renderLegend();
+  updateProgress();
+  renderMapStrip();
+
+  // 网页版没有截图定位/日志同步，隐藏对应页签
+  if (!(window.atlas && window.atlas.isDesktop)) {
+    document.querySelectorAll('.drawer-tabs button[data-tab="locate"], .drawer-tabs button[data-tab="sync"]')
+      .forEach((b) => b.classList.add("hidden"));
+  }
+
+  openMap(S.maps.find((m) => m.key === "customs") || S.maps[0]);
+}
+
+function tip(msg, ms = 2400) {
+  const el = document.getElementById("tip");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(tip._t);
+  tip._t = setTimeout(() => el.classList.add("hidden"), ms);
+}
+
+/* ---------------- 侧栏：地图 ---------------- */
+function renderMapList() {
+  const box = document.getElementById("map-list");
+  box.innerHTML = "";
+  S.maps.forEach((m) => {
+    const b = document.createElement("button");
+    b.textContent = m.name;
+    b.title = m.name;
+    b.dataset.key = m.key + "|" + m.norm;
+    b.onclick = () => openMap(m);
+    box.appendChild(b);
+  });
+  document.getElementById("maps-count").textContent = S.maps.length + " 张";
+}
+
+/* ---------------- 左上：本图进行中 ---------------- */
+function renderLiveCard() {
+  const box = document.getElementById("live-list");
+  const cnt = document.getElementById("live-count");
+  const more = document.getElementById("live-more");
+  if (!box || !S.current) return;
+  const cur = S.current.norm;
+  const list = S.tasks
+    .filter((t) => S.active.has(t.id) && t.z.some((z) => z.map === cur))
+    .sort((a, b) => (b.k - a.k) || (a.lv - b.lv) || a.n.localeCompare(b.n, "zh"));
+  if (cnt) cnt.textContent = list.length ? list.length : "";
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">本图没有进行中的任务<br><span style="font-size:11px">去「任务」里挑要做的</span></div>';
+  } else {
+    box.innerHTML = list.slice(0, 3).map((t) => `
+      <div class="lv-item" data-id="${t.id}">
+        <div class="r1">${esc(t.n)}${t.k ? '<span class="k">KAPPA</span>' : ""}</div>
+        <div class="r2"><i>${esc(S.traders[t.tr] || "?")}</i><i>${t.z.filter((z) => z.map === cur).length} 个点位</i><i>Lv.${t.lv}</i></div>
+      </div>`).join("");
+    box.querySelectorAll(".lv-item").forEach((el) => {
+      el.onclick = () => { openDetail(el.dataset.id); focusTask(el.dataset.id); };
+    });
+  }
+  if (more) more.textContent = list.length > 3 ? `+ 本图还有 ${list.length - 3} 个进行中` : "";
+}
+
+/* ---------------- 右下：地图缩略条 ---------------- */
+function renderMapStrip() {
+  const box = document.getElementById("strip-list");
+  if (!box || !S.maps.length) return;
+  const cur = S.current && S.current.norm;
+  const order = S.maps.slice().sort((a, b) =>
+    (a.norm === cur ? -1 : 0) - (b.norm === cur ? -1 : 0));
+  const pick = order.slice(0, 5);
+  box.innerHTML = pick.map((m) =>
+    `<div class="thumb${m.norm === cur ? " on" : ""}" data-key="${m.key}|${m.norm}">${esc(m.name)}</div>`).join("") +
+    `<div class="thumb more" id="strip-more">+${Math.max(0, S.maps.length - pick.length)}</div>`;
+  box.querySelectorAll(".thumb[data-key]").forEach((el) => {
+    el.onclick = () => {
+      const m = S.maps.find((x) => x.key + "|" + x.norm === el.dataset.key);
+      if (m) openMap(m);
+    };
+  });
+  const more = document.getElementById("strip-more");
+  if (more) more.onclick = () => toggleMapPop(true);
+}
+
+/* ---------------- 地图弹层 / 抽屉 ---------------- */
+function toggleMapPop(on) {
+  const pop = document.getElementById("map-pop");
+  const btn = document.getElementById("btn-maps");
+  if (!pop) return;
+  const show = on === undefined ? pop.classList.contains("hidden") : on;
+  pop.classList.toggle("hidden", !show);
+  if (btn) btn.classList.toggle("on", show);
+}
+
+function setDrawerTab(tab) {
+  document.querySelectorAll(".drawer-tabs button").forEach((b) =>
+    b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll(".pane").forEach((p) =>
+    p.classList.toggle("hidden", p.dataset.pane !== tab));
+  saveDrawerState();
+}
+
+const DRAWER_KEY = "atlas_drawer_state_v1";
+
+function saveDrawerState() {
+  const d = document.getElementById("drawer");
+  if (!d) return;
+  const on = d.classList.contains("open") ? 1 : 0;
+  const tab = (document.querySelector(".drawer-tabs button.on") || {}).dataset;
+  try { localStorage.setItem(DRAWER_KEY, JSON.stringify({ on, tab: tab ? tab.tab : "tasks" })); } catch {}
+}
+
+function openDrawer(tab) {
+  const d = document.getElementById("drawer");
+  if (!d) return;
+  if (tab) setDrawerTab(tab);
+  d.classList.add("open");
+  const scrim = document.getElementById("scrim");
+  if (scrim) scrim.classList.remove("hidden");
+  const btn = document.getElementById("btn-tasks");
+  if (btn) btn.classList.add("on");
+  saveDrawerState();
+}
+
+function closeDrawer() {
+  const d = document.getElementById("drawer");
+  if (!d) return;
+  d.classList.remove("open");
+  const scrim = document.getElementById("scrim");
+  if (scrim) scrim.classList.add("hidden");
+  const btn = document.getElementById("btn-tasks");
+  if (btn) btn.classList.remove("on");
+  saveDrawerState();
+}
+
+/* ---------------- 侧栏：图层 ---------------- */
+const CORE_LAYERS = ["extractPmc", "extractScav", "extractShared", "taskPins", "locks", "hazards"];
+
+function renderLayerPanel() {
+  const box = document.getElementById("layer-panel");
+  if (!box) return;
+  const all = [];
+  LAYERS.forEach((grp) => grp.items.forEach((it) => all.push(it)));
+  const core = CORE_LAYERS.map((k) => all.find((i) => i.k === k)).filter(Boolean);
+  const rest = all.filter((i) => !CORE_LAYERS.includes(i.k));
+
+  const mkRow = (it) => {
+    const row = document.createElement("div");
+    row.className = "layer-row" + (S.layers[it.k] ? "" : " off");
+    row.dataset.k = it.k;
+    row.title = it.label;
+    row.innerHTML = `<span class="cb"></span><img src="./icons/${it.icon}" alt="">
+      <span class="lbl">${it.label}</span><span class="cnt" data-cnt="${it.k}"></span>`;
+    if (it.k === "taskPins") row.querySelector(".lbl").id = "pin-label";
+    row.onclick = () => {
+      S.layers[it.k] = !S.layers[it.k];
+      row.classList.toggle("off", !S.layers[it.k]);
+      drawAll();
+    };
+    return row;
+  };
+
+  box.innerHTML = "";
+  core.forEach((it) => box.appendChild(mkRow(it)));
+
+  if (rest.length) {
+    const more = document.createElement("div");
+    more.className = "layer-more hidden";
+    rest.forEach((it) => more.appendChild(mkRow(it)));
+    box.appendChild(more);
+
+    const btn = document.createElement("div");
+    btn.className = "layer-more-btn";
+    btn.innerHTML = '<span>更多图层</span><span class="ar">▾</span>';
+    btn.onclick = () => {
+      const closed = more.classList.toggle("hidden");
+      btn.querySelector(".ar").textContent = closed ? "▾" : "▴";
+      btn.querySelector("span").textContent = closed ? "更多图层" : "收起图层";
+    };
+    box.appendChild(btn);
+  }
+}
+
+function updateCounts() {
+  Object.entries(S.counts).forEach(([k, v]) => {
+    const el = document.querySelector(`[data-cnt="${k}"]`);
+    if (el) el.textContent = v ? v : "";
+  });
+  const el = document.getElementById("marker-count");
+  if (el) {
+    const total = Object.entries(S.counts)
+      .filter(([k]) => k !== "taskPins")
+      .reduce((a, [, v]) => a + v, 0);
+    el.textContent = total ? "可见 " + total : "全部隐藏";
+  }
+}
+
+/* ---------------- 地图 ---------------- */
+async function openMap(cfg) {
+  S.current = cfg;
+  S.floor = 0;
+  document.querySelectorAll("#map-list button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.key === cfg.key + "|" + cfg.norm);
+  });
+  const nm = document.getElementById("cur-map-name");
+  if (nm) nm.textContent = cfg.name + (cfg.hasSvg ? "" : " · 在线瓦片");
+
+  if (S.map) { S.map.remove(); S.map = null; }
+  const bounds = cfg.bounds ? toBounds(cfg.bounds) : null;
+  const map = L.map("map", {
+    crs: makeCRS(cfg), minZoom: cfg.minZoom || 1,
+    maxZoom: Math.max(7, (cfg.maxZoom || 5) + 2),
+    zoomSnap: 0.25, zoomDelta: 0.5, preferCanvas: true,
+    attributionControl: false, zoomControl: false,
+  });
+  L.control.zoom({ position: "topright" }).addTo(map);
+  S.map = map;
+  S.floors = {};
+
+  if (bounds) { map.setMaxBounds(bounds.pad(0.35)); map.fitBounds(bounds); }
+  else map.setView([0, 0], 2);
+
+  if (cfg.svg) {
+    try {
+      const txt = await fetch("./maps/" + cfg.svg).then((r) => r.text());
+      const doc = new DOMParser().parseFromString(txt, "image/svg+xml");
+      const svg = doc.documentElement;
+      svg.removeAttribute("width"); svg.removeAttribute("height");
+      svg.style.width = "100%"; svg.style.height = "100%";
+      const baseLayerId = cfg.svgLayer || "Ground_Level";
+      [...svg.querySelectorAll("g[id]")].forEach((g) => {
+        if (g.id === baseLayerId) return;                       // 地面层永远显示
+        if (!/Level|Floor|Underground/.test(g.id)) return;
+        g.style.display = "none";
+        S.floors[g.id] = g;
+      });
+      S.svg = svg;
+      S.base = L.svgOverlay(svg, bounds, { interactive: false }).addTo(map);
+    } catch (e) { tip("底图载入失败：" + cfg.svg); }
+  } else if (cfg.tilePath) {
+    S.base = L.tileLayer(cfg.tilePath, {
+      tileSize: 256, bounds, noWrap: true,
+      maxNativeZoom: cfg.maxZoom || 5, maxZoom: Math.max(7, (cfg.maxZoom || 5) + 2),
+    }).addTo(map);
+  }
+
+  renderFloorBar();
+
+  S.hlLayer = L.layerGroup().addTo(map);
+  S.markerLayer = L.layerGroup().addTo(map);
+  S.zoneLayer = L.layerGroup().addTo(map);
+
+  await drawAll();
+  renderTaskList();
+  renderLiveCard();
+  renderMapStrip();
+  closeDetail();
+  const t = document.getElementById("tip");
+  if (t) t.classList.add("hidden");
+  if (window.__atlasMapReady) { try { window.__atlasMapReady(S.current); } catch (e) {} }
+
+  map.on("zoomend", () => {
+    clearTimeout(openMap._t);
+    openMap._t = setTimeout(() => drawAll(), 130);
+  });
+}
+
+function renderFloorBar() {
+  const bar = document.getElementById("floor-bar");
+  const layers = S.current.layers || [];
+  bar.innerHTML = "";
+  if (!layers.length) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  const mk = (label, i) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (i === S.floor) b.classList.add("on");
+    b.onclick = () => {
+      S.floor = i;
+      [...bar.children].forEach((c) => c.classList.remove("on"));
+      b.classList.add("on");
+      applyFloor();
+      drawAll();
+    };
+    bar.appendChild(b);
+  };
+  const shortFloor = (n) => {
+    if (!n) return "楼层";
+    const m = String(n).match(/(\d+)/);
+    if (/underground|basement/i.test(n)) return "地下";
+    return m ? m[1] + "F" : n;
+  };
+  mk("地面", 0);
+  layers.forEach((l, i) => mk(shortFloor(l.name), i + 1));
+  applyFloor();
+}
+
+function applyFloor() {
+  const layers = S.current.layers || [];
+  const active = S.floor > 0 ? layers[S.floor - 1] : null;
+  const activeId = active && active.svgLayer;
+  Object.entries(S.floors).forEach(([id, g]) => {
+    g.style.display = id === activeId ? "" : "none";
+  });
+}
+
+/* ---------------- 点位绘制 ---------------- */
+async function drawAll() {
+  if (!S.map || !S.markerLayer) return;
+  S.markerLayer.clearLayers();
+  S.zoneLayer.clearLayers();
+  S.counts = {};
+
+  const mk = await fetch("./data/markers/" + S.current.norm + ".json")
+    .then((r) => r.json()).catch(() => null);
+  if (!mk) { updateCounts(); return; }
+
+  const add = (x, z, iconFile, size, label) => {
+    const m = L.marker(ll(x, z), { icon: ICON(iconFile, size), keyboard: false });
+    if (label) m.bindTooltip(label);
+    m.addTo(S.markerLayer);
+    return m;
+  };
+
+  mk.extracts.forEach((e) => {
+    const key = e.f === "pmc" ? "extractPmc" : e.f === "scav" ? "extractScav" : "extractShared";
+    if (!S.layers[key]) return;
+    S.counts[key] = (S.counts[key] || 0) + 1;
+    const file = e.f === "pmc" ? "extract_pmc.png" : e.f === "scav" ? "extract_scav.png" : "extract_shared.png";
+    const facZh = e.f === "pmc" ? "PMC撤离点" : e.f === "scav" ? "Scav撤离点" : "合作撤离点";
+    add(e.x, e.z, file, 26, `${e.n}（${facZh}）`);
+  });
+
+  mk.transits.forEach((t) => {
+    if (!S.layers.extractTransit) return;
+    S.counts.extractTransit = (S.counts.extractTransit || 0) + 1;
+    add(t.x, t.z, "extract_transit.png", 26, "转移 → " + (t.to || ""));
+  });
+
+  mk.spawns.forEach((s) => {
+    const key = s.k === "boss" ? "spawnBoss" : s.k === "scav" ? "spawnScav" : "spawnPmc";
+    if (!S.layers[key]) return;
+    S.counts[key] = (S.counts[key] || 0) + 1;
+    const file = key === "spawnBoss" ? "spawn_boss.png" : key === "spawnScav" ? "spawn_scav.png" : "spawn_pmc.png";
+    add(s.x, s.z, file, 16, null);
+  });
+
+  if (S.layers.containers) {
+    mk.containers.forEach((c) => {
+      c.p.forEach((p) => {
+        S.counts.containers = (S.counts.containers || 0) + 1;
+        add(p[0], p[1], "container_crate.png", 15, "战利品容器");
+      });
+    });
+  }
+
+  if (S.layers.locks) {
+    mk.locks.forEach((l) => {
+      S.counts.locks = (S.counts.locks || 0) + 1;
+      add(l.x, l.z, "lock.png", 17, l.k ? "钥匙：" + l.k : "上锁" + (l.pw ? "（需供电）" : ""));
+    });
+  }
+
+  if (S.layers.hazards) {
+    const zi = S.current.minZoom || 1;
+    const showArea = S.map.getZoom() >= zi + 1.5;
+    mk.hazards.forEach((h) => {
+      S.counts.hazards = (S.counts.hazards || 0) + 1;
+      add(h.x, h.z, h.t === "mortar" ? "hazard_mortar.png" : "hazard.png", 22, h.t || "危险区");
+      if (showArea && h.o && h.o.length > 2) {
+        L.polygon(h.o.map((p) => ll(p[0], p[1])), {
+          color: "#e0574f", weight: 1.5, opacity: .7, fillColor: "#e0574f", fillOpacity: .12,
+          interactive: false,
+        }).addTo(S.markerLayer);
+      }
+    });
+  }
+
+  drawTaskPins();
+  updateCounts();
+}
+
+/* ---------------- 任务标点 ---------------- */
+function currentTasks() {
+  return S.tasks.filter((t) => t.z.some((z) => z.map === S.current.norm));
+}
+
+// 当前图上要画的任务点位：默认只画「进行中」（接了还没做完的）
+function pinTasks() {
+  const list = currentTasks();
+  if (S.pinScope !== "active") return list;
+  return list.filter((t) => S.active.has(t.id));
+}
+
+function updatePinScopeUI() {
+  const lbl = document.getElementById("pin-label");
+  if (lbl) lbl.textContent = S.pinScope === "active" ? "任务标点·进行中" : "任务标点·全部";
+  const chip = document.getElementById("pin-scope");
+  if (chip) {
+    chip.classList.toggle("on", S.pinScope === "active");
+    chip.textContent = S.pinScope === "active" ? "仅进行中点位" : "显示全部点位";
+  }
+}
+
+function drawTaskPins() {
+  if (!S.zoneLayer) return;
+  S.zoneLayer.clearLayers();
+  if (!S.layers.taskPins) { S.counts.taskPins = 0; updateCounts(); return; }
+  let n = 0;
+  pinTasks().forEach((t) => {
+    const first = t.z.find((z) => z.map === S.current.norm);
+    if (!first) return;
+    const done = S.done.has(t.id);
+    const m = L.marker(ll(first.x, first.z), {
+      icon: L.divIcon({
+        className: "task-pin",
+        html: `<div class="tp${done ? " done" : ""}" style="--c:${done ? "#5a636c" : t.k ? "#c8aa64" : "#4ec9e0"}"></div>`,
+        iconSize: [18, 18], iconAnchor: [9, 9],
+      }),
+      keyboard: false,
+    });
+    m.bindTooltip(t.n + (done ? " ✓" : ""));
+    m.on("click", () => { openDetail(t.id); focusTask(t.id); });
+    m.addTo(S.zoneLayer);
+    n++;
+  });
+  S.counts.taskPins = n;
+  updateCounts();
+}
+
+/* ---------------- 任务列表 ---------------- */
+function renderTraderFilter() {
+  const sel = document.getElementById("trader");
+  [...new Set(S.tasks.map((t) => t.tr).filter(Boolean))].forEach((id) => {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = S.traders[id] || id;
+    sel.appendChild(o);
+  });
+}
+
+function filteredTasks() {
+  const f = S.filter, q = f.q.trim().toLowerCase();
+  return S.tasks.filter((t) => {
+    if (f.kappa && !t.k) return false;
+    if (f.trader && t.tr !== f.trader) return false;
+    if (f.hideDone && S.done.has(t.id)) return false;
+    if (f.onlyMap && !(t.m === S.current.norm || t.z.some((z) => z.map === S.current.norm))) return false;
+    if (q && !(t.n.toLowerCase().includes(q) || (t.d || "").toLowerCase().includes(q))) return false;
+    return true;
+  }).sort((a, b) => (b.k - a.k) || (a.lv - b.lv) || a.n.localeCompare(b.n, "zh"));
+}
+
+function renderTaskList() {
+  const box = document.getElementById("task-list");
+  const list = filteredTasks();
+  box.innerHTML = "";
+  document.getElementById("task-count").textContent = list.length + " 条";
+  if (!list.length) { box.innerHTML = '<div class="empty">没有符合条件的任务</div>'; return; }
+  const frag = document.createDocumentFragment();
+  list.slice(0, 400).forEach((t) => {
+    const row = document.createElement("div");
+    row.className = "task" + (S.done.has(t.id) ? " done" : "");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = S.done.has(t.id);
+    cb.onclick = (e) => { e.stopPropagation(); toggleTask(t.id, cb.checked); };
+    const txt = document.createElement("div");
+    txt.innerHTML = `<div class="tname">${esc(t.n)}${t.k ? '<span class="kbadge">KAPPA</span>' : ""}</div>
+      <div class="tmeta">${esc(S.traders[t.tr] || "")} · Lv.${t.lv}${
+        t.z.length ? ` · ${t.z.length} 个点位` : ' · <span style="opacity:.55">无点位</span>'}</div>`;
+    row.appendChild(cb); row.appendChild(txt);
+    row.onclick = () => { openDetail(t.id); focusTask(t.id); };
+    frag.appendChild(row);
+  });
+  box.appendChild(frag);
+  if (list.length > 400) {
+    const more = document.createElement("div");
+    more.className = "empty";
+    more.textContent = `还有 ${list.length - 400} 条，用搜索缩小范围`;
+    box.appendChild(more);
+  }
+}
+
+function toggleTask(id, on) {
+  if (on) S.done.add(id); else S.done.delete(id);
+  localStorage.setItem(STORE_KEY, JSON.stringify([...S.done]));
+  updateProgress();
+  drawTaskPins();
+  renderTaskList();
+  if (!document.getElementById("detail").classList.contains("hidden")) openDetail(id);
+}
+
+/* 游戏日志批量回填：写一次 localStorage、只重绘一次；返回真正新勾上的 id */
+function markDoneBatch(ids) {
+  const fresh = ids.filter((id) => S.taskById.has(id) && !S.done.has(id));
+  if (!fresh.length) return [];
+  fresh.forEach((id) => S.done.add(id));
+  localStorage.setItem(STORE_KEY, JSON.stringify([...S.done]));
+  updateProgress();
+  drawTaskPins();
+  renderTaskList();
+  renderLiveCard();
+  return fresh;
+}
+
+/* 撤销自动勾选：把自动加的 id 拿掉（不动手动勾的） */
+function unmarkDoneBatch(ids) {
+  const drop = ids.filter((id) => S.done.has(id));
+  if (!drop.length) return 0;
+  drop.forEach((id) => S.done.delete(id));
+  localStorage.setItem(STORE_KEY, JSON.stringify([...S.done]));
+  updateProgress();
+  drawTaskPins();
+  renderTaskList();
+  return drop.length;
+}
+
+function updateProgress() {
+  const total = S.tasks.length;
+  const done = S.tasks.filter((t) => S.done.has(t.id)).length;
+  const kTotal = S.tasks.filter((t) => t.k).length;
+  const kDone = S.tasks.filter((t) => t.k && S.done.has(t.id)).length;
+  const fill = document.getElementById("pg-fill");
+  if (fill) fill.style.width = (total ? (done / total) * 100 : 0).toFixed(1) + "%";
+  const txt = document.getElementById("pg-text");
+  if (txt) txt.textContent = `${done}/${total} · Kappa ${kDone}/${kTotal}`;
+}
+
+/* ---------------- 任务详情 / 定位 ---------------- */
+function openDetail(id) {
+  const t = S.taskById.get(id);
+  if (!t) return;
+  const box = document.getElementById("detail");
+  const reqs = (t.req || []).map((r) => S.taskById.get(r)).filter(Boolean);
+  const objs = (t.obj || []).filter((o) => o.d);
+  box.innerHTML = `
+    <button class="close" onclick="closeDetail()">×</button>
+    <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
+    <div class="meta">${esc(S.traders[t.tr] || "?")} · 需求等级 ${t.lv}${t.lk ? " · 需 Lightkeeper" : ""}${
+      t.z.length ? (() => {
+        const here = t.z.filter((z) => S.current && z.map === S.current.norm).length;
+        return here ? ` · 本图 ${here} / 共 ${t.z.length} 个点位` : ` · 共 ${t.z.length} 个点位`;
+      })() : ""}</div>
+    ${t.d ? `<div style="font-size:12px;color:#a9b4be;margin-bottom:8px">${esc(t.d)}</div>` : ""}
+    ${objs.length ? objs.map((o) => `<div class="obj">· ${esc(o.d)}${o.opt ? "（可选）" : ""}</div>`).join("") : ""}
+    ${reqs.length ? `<div style="margin-top:10px;color:var(--dim);font-size:11px">前置任务</div>
+      <ul>${reqs.map((r) => `<li>${esc(r.n)}</li>`).join("")}</ul>` : ""}
+    <div class="acts">
+      <button class="chip ${S.done.has(id) ? "on" : ""}" onclick="toggleTask('${id}', ${!S.done.has(id)})">
+        ${S.done.has(id) ? "标记未完成" : "标记已完成"}</button>
+      <button class="chip" onclick="focusTask('${id}')">${t.z.length ? "定位点位" : "跳到所在地图"}</button>
+    </div>`;
+  box.classList.remove("hidden");
+}
+function closeDetail() { document.getElementById("detail").classList.add("hidden"); }
+
+async function focusTask(id) {
+  const t = S.taskById.get(id);
+  if (!t || !S.map) return;
+  let zs = t.z.filter((z) => z.map === S.current.norm);
+  if (!zs.length && (t.z.length || t.m)) {
+    const target = S.maps.find((m) => m.norm === ((t.z[0] && t.z[0].map) || t.m));
+    if (target) { await openMap(target); zs = t.z.filter((z) => z.map === S.current.norm); }
+  }
+  if (!zs.length) { tip("该任务无坐标点位"); return; }
+  S.hlLayer.clearLayers();
+  const pts = zs.map((z) => ll(z.x, z.z));
+  pts.forEach((p) => L.circleMarker(p, {
+    radius: 15, color: "#fff", weight: 2, opacity: .85, fillOpacity: .1, interactive: false,
+  }).addTo(S.hlLayer));
+  if (pts.length === 1) S.map.setView(pts[0], Math.max(3, S.map.getZoom()));
+  else S.map.fitBounds(L.latLngBounds(pts).pad(0.4));
+}
+
+/* ---------------- 图例 ---------------- */
+function renderLegend() {
+  const el = document.getElementById("legend");
+  if (!el) return;
+  el.innerHTML = [["#c8aa64", "Kappa 任务"], ["#4ec9e0", "任务点位"], ["#5a636c", "已完成"]]
+    .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
+}
+
+/* ---------------- 绑定 ---------------- */
+function bindUI() {
+  document.getElementById("q").oninput = (e) => { S.filter.q = e.target.value; renderTaskList(); };
+  document.getElementById("trader").onchange = (e) => { S.filter.trader = e.target.value; renderTaskList(); };
+  document.querySelectorAll(".chip[data-f]").forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset.f;
+      S.filter[k] = !S.filter[k];
+      b.classList.toggle("on", S.filter[k]);
+      if (k === "kappa" && S.filter.kappa && S.filter.onlyMap) {
+        S.filter.onlyMap = false;
+        document.querySelector('.chip[data-f="onlyMap"]').classList.remove("on");
+      }
+      renderTaskList();
+    };
+  });
+  // 顶部条 / 弹层 / 抽屉
+  const btnMaps = document.getElementById("btn-maps");
+  if (btnMaps) btnMaps.onclick = () => toggleMapPop();
+  const btnTasks = document.getElementById("btn-tasks");
+  if (btnTasks) btnTasks.onclick = () => {
+    const d = document.getElementById("drawer");
+    if (d && d.classList.contains("open")) closeDrawer(); else openDrawer("tasks");
+  };
+  const dclose = document.getElementById("drawer-close");
+  if (dclose) dclose.onclick = closeDrawer;
+  const scrim = document.getElementById("scrim");
+  if (scrim) scrim.onclick = closeDrawer;
+  document.querySelectorAll(".drawer-tabs button").forEach((b) => {
+    b.onclick = () => setDrawerTab(b.dataset.tab);
+  });
+  const liveAll = document.getElementById("live-all");
+  if (liveAll) liveAll.onclick = () => openDrawer("tasks");
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) || "";
+    if (/INPUT|SELECT|TEXTAREA/.test(tag)) return;      // 输入框里不抢键
+    if (e.key === "Escape") { closeDrawer(); toggleMapPop(false); return; }
+    if (e.key === "m" || e.key === "M") {
+      const d = document.getElementById("drawer");
+      if (d && d.classList.contains("open")) closeDrawer(); else openDrawer();
+    }
+    if (e.key === "f" || e.key === "F") {
+      if (S.current && S.current.bounds) S.map.fitBounds(toBounds(S.current.bounds));
+    }
+  });
+
+  // 恢复上次的抽屉状态与页签
+  try {
+    const st = JSON.parse(localStorage.getItem(DRAWER_KEY) || "{}");
+    if (st.tab) setDrawerTab(st.tab);
+    if (st.on) openDrawer();
+  } catch {}
+
+  const pinScopeBtn = document.getElementById("pin-scope");
+  if (pinScopeBtn) {
+    pinScopeBtn.onclick = () => {
+      S.pinScope = S.pinScope === "active" ? "all" : "active";
+      localStorage.setItem(PIN_SCOPE_KEY, S.pinScope);
+      updatePinScopeUI();
+      drawTaskPins();
+    };
+  }
+  document.getElementById("btn-fit").onclick = () => {
+    if (S.current && S.current.bounds) S.map.fitBounds(toBounds(S.current.bounds));
+  };
+}
+
+window.openMapByName = (name) => {
+  const m = S.maps.find((x) => x.norm === name || x.key === name);
+  if (m) return openMap(m);
+};
+window.ATLAS = S;
+window.openMap = openMap;
+window.openDetail = openDetail;
+window.closeDetail = closeDetail;
+window.focusTask = focusTask;
+window.toggleTask = toggleTask;
+window.atlasMarkDone = markDoneBatch;
+window.atlasSetActive = (ids) => {
+  S.active = new Set(ids || []);
+  localStorage.setItem(ACTIVE_KEY, JSON.stringify([...S.active].slice(-2000)));
+  drawTaskPins();
+  renderLiveCard();
+};
+window.atlasUnmarkDone = unmarkDoneBatch;
+window.atlasTip = tip;
+window.openDrawer = openDrawer;
+window.closeDrawer = closeDrawer;
+window.setDrawerTab = setDrawerTab;
+
+boot().catch((e) => { console.error(e); tip("载入失败：" + e.message, 8000); });

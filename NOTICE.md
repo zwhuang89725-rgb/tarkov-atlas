@@ -1,0 +1,48 @@
+# 第三方资源与许可
+
+本项目代码以 MIT 发布（见 LICENSE）。运行时通过 `build.py` 获取的数据、图标、底图来自下列来源，
+各自遵循其原始许可。**其中 SVG 底图为 CC BY-NC-SA 4.0，禁止商业用途**，因此整个项目仅供个人非商业使用。
+
+## 1. tarkov.dev（the-hideout）
+
+- 主页：https://tarkov.dev ｜ 仓库：https://github.com/the-hideout/tarkov-dev
+- 许可：MIT License，Copyright (c) 2019 Oskar Risberg 及贡献者
+- 本项目使用：
+  - `json.tarkov.dev/regular/*` 公开数据集（地图标记、任务、任务目标坐标、中文翻译、物品）
+  - 站点渲染配置（`transform` / `coordinateRotation` / `bounds` / 楼层 layers / SVG 路径）
+  - 地图图标 45 个：`public/maps/interactive/*.png`
+  - 坐标投影数学（`CRS = L.CRS.Simple` + `Transformation` + `coordinateRotation`）
+- 数据本身来自游戏客户端解包与社区维护，游戏内容版权归 Battlestate Games 所有。
+
+## 2. SVG 底图
+
+- 作者：Shebuka ｜ 仓库：https://github.com/the-hideout/tarkov-dev-svg-maps
+- 许可：**CC BY-NC-SA 4.0**（Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International）
+- 运行时从 `https://assets.tarkov.dev/maps/svg/<Map>.svg` 下载（tarkov.dev 部署版本，源出上述仓库）
+- 要求：署名作者、不得用于商业目的、修改后的底图须以相同许可分发
+
+## 3. Leaflet
+
+- https://leafletjs.com ｜ 许可：BSD-2-Clause，Copyright (c) 2010-2024 Volodymyr Agafonkin
+- 以本地副本形式随仓库分发（`web/vendor/leaflet.js`、`leaflet.css`，版本 1.9.4）
+
+## 4. 游戏本地化文本（中文名）
+
+- 撤离点中文名取自《逃离塔科夫》游戏本体的简体中文本地化文本（经 SPT 项目的 `global/ch.json` 提取整理）
+- 该文本版权归 Battlestate Games 所有，本项目仅用于「英文名 → 官方中文名」对照，不随仓库分发原始 locale 文件
+
+## 5. Electron（桌面版运行时）
+
+- https://www.electronjs.org ｜ 许可：MIT
+- 仅作为桌面壳运行时使用，相关二进制不随本仓库分发
+
+## 6. Escape from Tarkov
+
+- 《逃离塔科夫》及相关名称、美术、地图、任务数据版权归 Battlestate Games Limited 所有
+- 本项目为**非官方**爱好者工具，与 Battlestate Games 无任何隶属或授权关系
+- 不包含游戏客户端文件、不包含游戏内实景截图、不读取游戏内存或注入进程
+
+---
+
+如果你要基于本项目做二次开发并公开分发，请保留本文件与上述署名，并遵守 SVG 底图的
+CC BY-NC-SA 4.0：**不得商业化，底图的修改版本须以相同许可发布。**

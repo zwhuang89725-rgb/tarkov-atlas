@@ -1,0 +1,21 @@
+// 预加载脚本：把安全的最小 API 暴露给界面
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("atlas", {
+  isDesktop: true,
+  onPosition: (cb) => ipcRenderer.on("position", (_e, p) => cb(p)),
+  onEnv: (cb) => ipcRenderer.on("env", (_e, p) => cb(p)),
+  onWatchError: (cb) => ipcRenderer.on("watch-error", (_e, msg) => cb(msg)),
+  pickDir: () => ipcRenderer.invoke("pick-dir"),
+  rescan: () => ipcRenderer.invoke("rescan"),
+  getEnv: () => ipcRenderer.invoke("get-env"),
+  toggleTop: () => ipcRenderer.invoke("toggle-top"),
+  openDir: () => ipcRenderer.invoke("open-dir"),
+
+  // 任务进度（读游戏日志）
+  onTaskEvents: (cb) => ipcRenderer.on("task-events", (_e, p) => cb(p)),
+  onLogEnv: (cb) => ipcRenderer.on("log-env", (_e, p) => cb(p)),
+  getLogEnv: () => ipcRenderer.invoke("log-env"),
+  pickLogDir: () => ipcRenderer.invoke("pick-log-dir"),
+  rescanLogs: () => ipcRenderer.invoke("rescan-logs"),
+});

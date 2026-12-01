@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 B · 沉浸 HUD</title>
+<link rel="stylesheet" href="../vendor/leaflet.css">
+<style>
+  :root{
+    --bg:#0a0c0e; --panel:#11171c; --line:#232d35; --txt:#e8eef3;
+    --dim:#93a1ac; --dim2:#5f6b76; --gold:#c8aa64; --cyan:#4ec9e0; --green:#5cb85c;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--txt);overflow:hidden;
+    font:13px/1.45 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  #map{position:absolute;inset:0}
+  .leaflet-container{background:#0a0c0e}
+
+  .glass{background:rgba(12,17,21,.80);backdrop-filter:blur(12px);
+    border:1px solid rgba(255,255,255,.06);border-radius:13px}
+
+  /* 顶部细条 */
+  .top{position:absolute;left:18px;right:18px;top:14px;height:46px;display:flex;align-items:center;
+    gap:14px;padding:0 14px;z-index:700}
+  .brand{font-size:13px;font-weight:700;letter-spacing:.6px}
+  .brand small{display:block;font-size:9.5px;color:var(--dim2);letter-spacing:1.4px;font-weight:400}
+  .sel{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:6px 11px;font-size:12.5px;cursor:pointer}
+  .sel b{font-weight:600}
+  .sel span{color:var(--dim2);font-size:10px}
+  .floors{display:flex;gap:3px}
+  .floors button{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+    color:var(--dim);border-radius:7px;padding:5px 9px;font-size:11.5px;cursor:pointer}
+  .floors button.on{background:rgba(200,170,100,.16);border-color:rgba(200,170,100,.4);color:#f0e2bd}
+  .grow{flex:1}
+  .cap{display:flex;align-items:center;gap:10px;padding:6px 14px;font-size:11.5px;color:var(--dim)}
+  .cap b{color:var(--txt);font-variant-numeric:tabular-nums;font-size:13px}
+  .cap em{font-style:normal;color:var(--gold)}
+  .bar{width:120px;height:4px;border-radius:2px;background:rgba(255,255,255,.10);overflow:hidden}
+  .bar i{display:block;height:100%;width:46.7%;background:linear-gradient(90deg,#8f7a3f,var(--gold))}
+
+  /* 左上：进行中任务 */
+  .live{position:absolute;left:18px;top:76px;width:288px;padding:12px;z-index:700}
+  .live-h{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:1.2px;color:var(--dim2)}
+  .live-h b{color:#cfe3c9;font-size:12.5px;letter-spacing:0}
+  .live-h .dot{width:6px;height:6px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 0 3px rgba(92,184,92,.15)}
+  .tcard{margin-top:9px;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.035);
+    border:1px solid rgba(255,255,255,.05);cursor:pointer}
+  .tcard:hover{background:rgba(78,201,224,.08);border-color:rgba(78,201,224,.25)}
+  .tcard .r1{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600}
+  .tcard .r1 .k{font-size:9px;background:var(--gold);color:#10151a;border-radius:3px;padding:1px 4px}
+  .tcard .r2{margin-top:4px;font-size:10.5px;color:var(--dim2);display:flex;gap:8px}
+  .tcard .r2 i{font-style:normal;color:#a9bcc9}
+  .more{margin-top:9px;font-size:11px;color:var(--dim2);text-align:center}
+
+  /* 左下：图层 */
+  .layers{position:absolute;left:18px;bottom:18px;padding:9px 10px;z-index:700;width:200px}
+  .lyr{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:7px;font-size:11.5px;color:var(--dim);cursor:pointer}
+  .lyr:hover{background:rgba(255,255,255,.05)}
+  .lyr img{width:15px;height:15px}
+  .lyr span{flex:1}
+  .lyr b{font-size:10.5px;color:var(--dim2);font-weight:500}
+  .lyr.off{opacity:.4}
+
+  /* 右下：地图缩略 */
+  .switcher{position:absolute;right:18px;bottom:18px;display:flex;gap:6px;padding:8px;z-index:700}
+  .thumb{width:52px;height:38px;border-radius:8px;background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center;
+    font-size:10px;color:var(--dim2);cursor:pointer;line-height:1.1;text-align:center}
+  .thumb.on{background:rgba(200,170,100,.14);border-color:rgba(200,170,100,.45);color:#f0e2bd}
+  .thumb.more{width:34px}
+
+  /* 底部状态 */
+  .status{position:absolute;left:50%;transform:translateX(-50%);bottom:20px;z-index:700;
+    display:flex;align-items:center;gap:8px;padding:6px 13px;font-size:11px;color:var(--dim)}
+  .status i{width:6px;height:6px;border-radius:50%;background:var(--green)}
+
+  .task-pin .tp{width:18px;height:18px;transform:rotate(45deg);background:var(--cyan);
+    border:1px solid #0b1116;box-shadow:0 0 0 3px rgba(78,201,224,.16)}
+  .player .pm img{width:32px;height:32px;filter:drop-shadow(0 0 6px rgba(0,0,0,.6))}
+  .badge{position:fixed;right:12px;top:10px;z-index:9999;background:#c8aa64;color:#12161a;
+    font-size:11px;font-weight:700;letter-spacing:1px;padding:3px 8px;border-radius:5px}
+</style>
+</head>
+<body>
+<div class="badge">方案 B · 沉浸 HUD</div>
+<div id="map"></div>
+
+<div class="top glass">
+  <div class="brand">塔科夫地图助手<small>TARKOV ATLAS</small></div>
+  <div class="sel"><b>海关</b><span>Customs</span> ▾</div>
+  <div class="floors"><button class="on">地面</button><button>2F</button><button>3F</button><button>4F</button><button>地下</button></div>
+  <div class="grow"></div>
+  <div class="cap">任务 <b>235</b>/503 · Kappa <em>11</em>/13<div class="bar"><i></i></div></div>
+</div>
+
+<div class="live glass">
+  <div class="live-h"><span class="dot"></span><b>本图进行中 3</b><span style="margin-left:auto">全部 88 ▾</span></div>
+  <div class="tcard">
+    <div class="r1">化学品 - 4 <span class="k">KAPPA</span></div>
+    <div class="r2"><i>治疗师</i><i>4 个点位</i><i>Lv.18</i></div>
+  </div>
+  <div class="tcard">
+    <div class="r1">出于好奇</div>
+    <div class="r2"><i>Prapor</i><i>4 个点位</i><i>Lv.15</i></div>
+  </div>
+  <div class="tcard">
+    <div class="r1">大客户</div>
+    <div class="r2"><i>Skier</i><i>4 个点位</i><i>Lv.12</i></div>
+  </div>
+  <div class="more">+ 本图其他 27 个任务</div>
+</div>
+
+<div class="layers glass">
+  <div class="lyr"><img src="../icons/extract_pmc.png"><span>PMC 撤离</span><b>11</b></div>
+  <div class="lyr"><img src="../icons/extract_scav.png"><span>Scav 撤离</span><b>16</b></div>
+  <div class="lyr"><img src="../icons/quest_objective.png"><span>任务标点</span><b>4</b></div>
+  <div class="lyr off"><img src="../icons/container_crate.png"><span>战利品</span><b>213</b></div>
+  <div class="lyr"><img src="../icons/lock.png"><span>上锁的门</span><b>34</b></div>
+  <div class="lyr"><img src="../icons/hazard.png"><span>危险区</span><b>6</b></div>
+</div>
+
+<div class="switcher glass">
+  <div class="thumb on">海关</div>
+  <div class="thumb">立交桥</div>
+  <div class="thumb">储备站</div>
+  <div class="thumb">海岸线</div>
+  <div class="thumb">森林</div>
+  <div class="thumb">街区</div>
+  <div class="thumb more">+12</div>
+</div>
+
+<div class="status glass"><i></i>日志监听中 · 812 条事件 · 刚同步「短缺 完成」</div>
+
+<script src="../vendor/leaflet.js"></script>
+<script src="./mock.js"></script>
+<script>MOCK.init("map");</script>
+</body>
+</html>

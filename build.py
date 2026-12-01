@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""把 tarkov.dev 公开数据编译成前端可直接使用的静态数据包。
+
+数据来源（全部为公开数据）：
+  - json.tarkov.dev/regular/maps      地图标记（撤离点/刷新点/容器/锁/危险区/转移点）
+  - json.tarkov.dev/regular/tasks     任务 + 任务目标区域（含坐标）
+  - json.tarkov.dev/regular/tasks_zh  任务中文名/描述
+  - json.tarkov.dev/regular/maps_zh   地图中文名
+  - json.tarkov.dev/regular/traders_zh 商人中文名
+  - 站点渲染配置（transform/rotation/bounds/svgPath）取自 the-hideout/tarkov-dev (MIT)
+  - 底图 SVG 取自 assets.tarkov.dev（作者 Shebuka / tarkov-dev-svg-maps）
+"""
+import json, os, re, subprocess, sys, urllib.request
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(ROOT, "data")
+WEB = os.path.join(ROOT, "web")
+os.makedirs(os.path.join(WEB, "data"), exist_ok=True)
+os.makedirs(os.path.join(WEB, "maps"), exist_ok=True)
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+BASE = "https://json.tarkov.dev/regular/"
+FILES = ["maps", "maps_zh", "tasks", "tasks_zh", "items_zh", "traders_zh"]
+
+# 撤离点中文名：游戏本体简中 locale（SPT 项目从游戏文件提取的 global/ch.json）
+ICON_BASE = "https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/public/maps/interactive/"
+ICON_FILES = [
+    "btr_stop.png",
+    "container_buried-barrel-cache.png",
+    "container_cash-register.png",
+    "container_crate.png",
+    "container_dead-scav.png",
+    "container_drawer.png",
+    "container_duffle-bag.png",
+    "container_festive-airdrop-supply-crate.png",
+    "container_grenade-box.png",
+    "container_ground-cache.png",
+    "container_jacket.png",
+    "container_medbag.png",
+    "container_medcase.png",
+    "container_pc-block.png",
+    "container_plastic-suitcase.png",
+    "container_safe.png",
+    "container_toolbox.png",
+    "container_weapon-box.png",
+    "container_wooden-ammo-box.png",
+    "container_wooden-crate.png",
+    "extract_pmc.png",
+    "extract_scav.png",
+    "extract_shared.png",
+    "extract_transit.png",
+    "hazard.png",
+    "hazard_mortar.png",
+    "key.png",
+    "keycard.png",
+    "lock.png",
+    "loose_loot.png",
+    "player-position-no-rotation.png",
+    "player-position.png",
+    "quest_item.png",
+    "quest_objective.png",
+    "spawn_af.png",
+    "spawn_black-div.png",
+    "spawn_bloodhound.png",
+    "spawn_boss.png",
+    "spawn_cultist-priest.png",
+    "spawn_pmc.png",
+    "spawn_rogue.png",
+    "spawn_scav.png",
+    "spawn_sniper_scav.png",
+    "stationarygun.png",
+    "switch.png",
+]
+
+CH_LOCALE_URL = ("https://raw.githubusercontent.com/sp-tarkov/server/master/"
+                 "project/assets/database/locales/global/ch.json")
+
+# 游戏里直接用内部 id 当名字的撤离点，locale 里没有对应条目，按游戏内常用中文补
+EXTRACT_ZH = {
+    # 海关
+    "ex_customs_pmc_crossroads": "十字路口",
+    "ex_customs_scav_crossroads": "十字路口",
+    "ex_customs_pmc_gasstation": "老加油站",
+    "ex_customs_scav_gasstation": "老加油站",
+    "ex_customs_pmc_rail_milbase": "通往军事基地的铁路",
+    "ex_customs_scav_rail_milbase": "通往军事基地的铁路",
+    "ex_customs_scav_rail_port": "通往港口的铁路",
+    "ex_customs_scav_rail_tarkov": "通往塔科夫的铁路",
+    "ex_customs_pmc_trailerpark": "拖车停车场",
+    "ex_customs_scav_trailerpark": "拖车停车场",
+    "ex_customs_pmc_zb1011": "ZB-1011",
+    "ex_customs_scav_zb1011": "ZB-1011",
+    "ex_customs_pmc_zb1013": "ZB-1013",
+    "ex_customs_scav_medgate": "医疗帐篷大门",
+    "ex_customs_scav_admin": "行政区大门",
+    "ex_customs_scav_milbase_cp": "Scav检查站",
+    "ex_customs_pmc_auto": "老路大门",
+    "ex_customs_pmc_flare": "信号弹撤离点",
+    "ex_customs_coop_boiler": "锅炉水箱",
+    "ex_customs_secret_voron_boat": "走私者的船",
+    "ex_customs_secret_voron_bunker": "走私者的地堡（ZB-1012）",
+    # 立交桥
+    "ex_interchange_pmc_railway": "铁路撤离点",
+    "ex_interchange_scav_railway": "铁路撤离点",
+    "ex_interchange_pmc_saferoom": "安全屋撤离点",
+    "ex_interchange_pmc_emercom": "Emercom检查站",
+    "ex_interchange_scav_emercom": "Emercom检查站",
+    "ex_interchange_coop_basement": "地下室",
+    "ex_interchange_pmc_sniper": "狙击手撤离点",
+    "ex_interchange_pmc_auto": "车辆撤离点",
+    # 迷宫 / 破冰船
+    "labir_exit": "迷宫出口",
+    "labyrinth_secret_tagilla_key": "塔吉拉钥匙密室（秘密撤离点）",
+    "Heli": "直升机撤离点",
+}
+
+
+def fetch_ch_locale():
+    """游戏简中 locale，本地缓存到 data/ch_zh.json（离线可复用）。"""
+    path = os.path.join(DATA, "ch_zh.json")
+    if os.path.exists(path) and os.path.getsize(path) > 10000:
+        return json.load(open(path, encoding="utf-8"))
+    req = urllib.request.Request(CH_LOCALE_URL, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        raw = r.read()
+    open(path, "wb").write(raw)
+    print(f"  fetched ch_zh.json  {len(raw)/1048576:.1f} MB")
+    return json.loads(raw)
+
+
+
+def fetch(name, force=False):
+    """下载并缓存原始 JSON。"""
+    path = os.path.join(DATA, name + ".json")
+    if os.path.exists(path) and not force and os.path.getsize(path) > 1000:
+        return json.load(open(path, encoding="utf-8"))
+    req = urllib.request.Request(BASE + name, headers={
+        "User-Agent": UA, "Referer": "https://tarkov.dev/",
+        "Accept": "application/json, text/plain, */*"})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        raw = r.read()
+    open(path, "wb").write(raw)
+    print(f"  fetched {name}.json  {len(raw)/1048576:.1f} MB")
+    return json.loads(raw)
+
+
+def fetch_bytes(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://tarkov.dev/"})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        return r.read()
+
+
+def main():
+    print("[1/4] 拉取公开数据")
+    maps = fetch("maps")["data"]["maps"]
+    maps_zh = fetch("maps_zh")["data"]
+    tasks = fetch("tasks")["data"]["tasks"]
+    tasks_zh = fetch("tasks_zh")["data"]
+    tasks_en = fetch("tasks_en")["data"]
+    traders_zh = fetch("traders_zh")["data"]
+    items_zh = fetch("items_zh")["data"]
+
+    site_cfg = json.load(open(os.path.join(DATA, "site_maps.json"), encoding="utf-8"))
+
+    # 撤离点中文：游戏简中 locale 里 108/138 个名字能直译，剩下的用 EXTRACT_ZH
+    try:
+        loc_zh = fetch_ch_locale()
+    except Exception as e:
+        print("   简中 locale 拉取失败，撤离点回退英文：", e)
+        loc_zh = {}
+
+    def _lk(s):
+        return (s or "").replace("_", " ").replace("-", " ").lower().strip()
+
+    loc_idx = {}
+    for k, v in loc_zh.items():
+        loc_idx.setdefault(_lk(k), v)
+
+    def extract_cn(name):
+        if not name:
+            return name
+        keys = [name]
+        if _lk(name).startswith("ex "):
+            keys.append(name[3:])
+        for cand in keys:
+            v = loc_idx.get(_lk(cand))
+            if v:
+                return v
+        return EXTRACT_ZH.get(name, name)
+
+    # 地图 id -> 中文名
+    def map_cn(mid):
+        return maps_zh.get(mid + " Name") or maps[mid]["normalizedName"]
+
+    # 容器 id -> 中文名（只取本图用到的）
+    items_en = fetch("items")["data"]
+
+    def item_cn(iid):
+        return (items_zh.get(iid + " Name")
+                or items_en.get(iid + " Name")
+                or "容器")
+
+    # 渲染配置：projection == interactive 的条目
+    cfg_by_key = {}
+    for entry in site_cfg:
+        for m in entry["maps"]:
+            if m.get("projection") == "interactive":
+                cfg_by_key[m["key"]] = m
+                for alt in (m.get("altMaps") or []):
+                    cfg_by_key.setdefault(alt, m)
+
+    print("[2/4] 编译地图与标记")
+    out_maps, markers = [], {}
+    for mid, m in maps.items():
+        norm = m["normalizedName"]
+        cfg = cfg_by_key.get(norm)
+        if not cfg:
+            continue
+        exts = []
+        for e in (m.get("extracts") or []):
+            nm = extract_cn(e.get("name"))
+            # 游戏名里自带「（合作撤离点）」的，去重（界面上会按阵营补「合作撤离点」）
+            if nm and nm.endswith("（合作撤离点）"):
+                nm = nm[: -len("（合作撤离点）")]
+            exts.append({
+                "n": nm, "en": e.get("name"), "f": e.get("faction"),
+                "x": e["position"]["x"], "z": e["position"]["z"],
+                "o": [[p["x"], p["z"]] for p in (e.get("outline") or [])][:24],
+            })
+        spawns = []
+        for s in (m.get("spawns") or []):
+            cats = s.get("categories") or []
+            kind = "boss" if "boss" in cats else ("pmc" if "botpmc" in cats else "scav")
+            if s.get("sides") and "all" in s["sides"]:
+                kind = "all"
+            spawns.append({"k": kind, "x": s["position"]["x"], "z": s["position"]["z"]})
+        # 容器按类型聚合成少量图标，避免上千个点压垮渲染
+        conts = {}
+        for c in (m.get("lootContainers") or []):
+            cid = c.get("lootContainer")
+            conts.setdefault(cid, []).append([round(c["position"]["x"], 1), round(c["position"]["z"], 1)])
+        containers = [{"id": k, "n": item_cn(k), "p": v} for k, v in conts.items()]
+        locks = [{"x": l["position"]["x"], "z": l["position"]["z"], "t": l.get("lockType"),
+                  "k": item_cn(l["key"]) if l.get("key") else None,
+                  "pw": l.get("needsPower")} for l in (m.get("locks") or [])]
+        hazards = [{"x": h["position"]["x"], "z": h["position"]["z"], "t": h.get("hazardType"),
+                    "o": [[p["x"], p["z"]] for p in (h.get("outline") or [])][:24]}
+                   for h in (m.get("hazards") or [])]
+        transits = [{"x": t["position"]["x"], "z": t["position"]["z"],
+                     "to": map_cn(t["map"]) if t.get("map") in maps else t.get("map")}
+                    for t in (m.get("transits") or [])]
+        markers[norm] = {"extracts": exts, "spawns": spawns, "containers": containers,
+                         "locks": locks, "hazards": hazards, "transits": transits}
+
+        # 下载 SVG 底图
+        svg_file = None
+        if cfg.get("svgPath"):
+            svg_name = re.sub(r"[^A-Za-z0-9_.-]", "", cfg["svgPath"].rsplit("/", 1)[-1])
+            dst = os.path.join(WEB, "maps", svg_name)
+            if not os.path.exists(dst):
+                try:
+                    open(dst, "wb").write(fetch_bytes(cfg["svgPath"]))
+                except Exception as e:
+                    print("   SVG 失败", norm, e)
+            if os.path.exists(dst):
+                svg_file = svg_name
+
+        out_maps.append({
+            "key": cfg["key"], "mapId": mid, "name": map_cn(mid), "norm": norm,
+            "svg": svg_file, "tilePath": cfg.get("tilePath"),
+            "transform": cfg.get("transform"), "rotation": cfg.get("coordinateRotation", 0),
+            "bounds": cfg.get("bounds"), "minZoom": cfg.get("minZoom", 1),
+            "maxZoom": cfg.get("maxZoom", 5), "heightRange": cfg.get("heightRange"),
+            "layers": [{"name": l.get("name"), "svgLayer": l.get("svgLayer"),
+                        "extents": l.get("extents", []), "show": l.get("show", False)}
+                       for l in (cfg.get("layers") or [])],
+            "hasSvg": bool(svg_file),
+        })
+
+    # 去重（一个 svg 配置对应多张图时保留各自 key）
+    out_maps.sort(key=lambda x: x["name"])
+
+    print("[3/4] 编译任务（含目标区域坐标）")
+    # mapId -> norm 映射，供任务点位挂到对应地图
+    id2norm = {mid: maps[mid]["normalizedName"] for mid in maps}
+    out_tasks = []
+    for tid, t in tasks.items():
+        zones = []
+        for ob in (t.get("objectives") or []):
+            for z in (ob.get("zones") or []):
+                if not z.get("position"):
+                    continue
+                zones.append({
+                    "mapId": z.get("map"), "map": id2norm.get(z.get("map")),
+                    "x": round(z["position"]["x"], 1), "z": round(z["position"]["z"], 1),
+                    "type": ob.get("type"),
+                    "o": [[round(p["x"], 1), round(p["z"], 1)] for p in (z.get("outline") or [])][:32],
+                })
+        reqs = [r["task"] for r in (t.get("taskRequirements") or []) if r.get("task")]
+        out_tasks.append({
+            "id": tid,
+            "n": tasks_zh.get(tid + " name") or tid,
+            "d": (tasks_zh.get(tid + " description")
+                  or tasks_en.get(tid + " description") or "")[:300],
+            "tr": t.get("trader"),
+            "m": id2norm.get(t.get("map")),
+            "lv": t.get("minPlayerLevel", 0),
+            "k": bool(t.get("kappaRequired")),
+            "lk": bool(t.get("lightkeeperRequired")),
+            "f": t.get("factionName"),
+            "req": reqs,
+            "obj": [{"t": o.get("type"), "d": (tasks_zh.get(o["id"] + " description") or "")[:200],
+                     "opt": bool(o.get("optional"))}
+                    for o in (t.get("objectives") or [])],
+            "z": zones,
+            "keys": t.get("neededKeys") or [],
+        })
+
+    traders = {tid: (traders_zh.get(tid + " Nickname") or traders_zh.get(tid + " name") or tid)
+               for tid in {t["tr"] for t in out_tasks if t.get("tr")}}
+
+    print("[3.5/4] 补齐图标")
+    def ensure_icons():
+        dst_dir = os.path.join(WEB, "icons")
+        os.makedirs(dst_dir, exist_ok=True)
+        missing = [f for f in ICON_FILES if not os.path.exists(os.path.join(dst_dir, f))]
+        for f in missing:
+            try:
+                open(os.path.join(dst_dir, f), "wb").write(fetch_bytes(ICON_BASE + f))
+            except Exception as e:
+                print("   图标失败", f, e)
+        print(f"   icons 已有 {len(ICON_FILES) - len(missing)} / 新增 {len(missing)}")
+    ensure_icons()
+
+    print("[4/4] 写出前端数据")
+    def dump(name, obj, compact=True):
+        p = os.path.join(WEB, "data", name)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, separators=(",", ":") if compact else None)
+        print(f"   {name:<18} {os.path.getsize(p)/1048576:6.2f} MB")
+
+    dump("maps.json", out_maps)
+    dump("tasks.json", out_tasks)
+    dump("traders.json", traders)
+    os.makedirs(os.path.join(WEB, "data", "markers"), exist_ok=True)
+    total = 0
+    for k, v in markers.items():
+        p = os.path.join(WEB, "data", "markers", k + ".json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(v, f, ensure_ascii=False, separators=(",", ":"))
+        total += os.path.getsize(p)
+    print(f"   markers/*.json     {total/1048576:6.2f} MB  ({len(markers)} 张图)")
+    print(f"\n完成：{len(out_maps)} 张图 / {len(out_tasks)} 个任务 / "
+          f"{sum(len(v['extracts']) for v in markers.values())} 个撤离点")
+
+
+if __name__ == "__main__":
+    main()
