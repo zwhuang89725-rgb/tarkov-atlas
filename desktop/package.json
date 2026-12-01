@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "description": "TarkovAtlas - 塔科夫地图与任务追踪（桌面版，支持截图自动定位）",
   "main": "main.js",
-  "author": "unclewill",
+  "author": "TarkovAtlas contributors",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "pack": "electron-packager . TarkovAtlas --platform=win32 --arch=x64 --out=dist --overwrite --asar --app-copyright=unclewill",
+    "pack": "electron-packager . TarkovAtlas --platform=win32 --arch=x64 --out=dist --overwrite --asar --app-copyright=\"TarkovAtlas contributors\"",
     "sync-web": "node -e \"require('fs').cpSync('../web','renderer',{recursive:true})\"",
     "prestart": "npm run sync-web"
   },
