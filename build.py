@@ -163,7 +163,11 @@ def main():
     traders_zh = fetch("traders_zh")["data"]
     items_zh = fetch("items_zh")["data"]
 
-    site_cfg = json.load(open(os.path.join(DATA, "site_maps.json"), encoding="utf-8"))
+    # 站点渲染配置：随仓库分发（config/），没有就退回 data/ 里的旧缓存
+    site_cfg_path = os.path.join(ROOT, "config", "site_maps.json")
+    if not os.path.exists(site_cfg_path):
+        site_cfg_path = os.path.join(DATA, "site_maps.json")
+    site_cfg = json.load(open(site_cfg_path, encoding="utf-8"))
 
     # 撤离点中文：游戏简中 locale 里 108/138 个名字能直译，剩下的用 EXTRACT_ZH
     try:
