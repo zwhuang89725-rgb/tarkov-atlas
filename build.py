@@ -15,8 +15,10 @@ import json, os, re, subprocess, sys, urllib.request
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
 WEB = os.path.join(ROOT, "web")
+os.makedirs(DATA, exist_ok=True)
 os.makedirs(os.path.join(WEB, "data"), exist_ok=True)
 os.makedirs(os.path.join(WEB, "maps"), exist_ok=True)
+os.makedirs(os.path.join(WEB, "icons"), exist_ok=True)
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
