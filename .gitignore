@@ -30,3 +30,6 @@ scripts/sync.local.env
 
 # 藏身处图标（build.py 下载）
 web/hideout/
+
+# 物品图标（build.py 下载）
+web/items/

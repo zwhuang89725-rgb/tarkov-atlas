@@ -200,12 +200,31 @@ def main():
         return maps_zh.get(mid + " Name") or maps[mid]["normalizedName"]
 
     # 容器 id -> 中文名（只取本图用到的）
-    items_en = fetch("items")["data"]
+    items_raw = fetch("items")["data"]
+    items_en = items_raw
+    items_db = items_raw.get("items") or {}
 
     def item_cn(iid):
         return (items_zh.get(iid + " Name")
                 or items_en.get(iid + " Name")
                 or "容器")
+
+    def item_icon(iid):
+        """下载物品小图标到 web/items/<id>.webp，返回相对路径。"""
+        it = items_db.get(iid) or {}
+        link = it.get("iconLink")
+        if not link:
+            return None
+        rel = "items/" + iid + ".webp"
+        dst = os.path.join(WEB, rel.replace("/", os.sep))
+        if os.path.exists(dst) and os.path.getsize(dst) > 100:
+            return rel
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            open(dst, "wb").write(fetch_bytes(link))
+            return rel
+        except Exception:
+            return None
 
     # 渲染配置：projection == interactive 的条目
     cfg_by_key = {}
@@ -343,6 +362,7 @@ def main():
                 items.append({
                     "id": r["item"], "n": item_cn(r["item"]), "c": r.get("count", 1),
                     "fir": bool(attrs.get("foundInRaid")),
+                    "i": item_icon(r["item"]),
                 })
             sts = [{"n": hz_station_name.get(r["station"], r["station"]), "l": r["level"]}
                    for r in lv.get("stationLevelRequirements") or []]

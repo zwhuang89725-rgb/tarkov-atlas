@@ -332,6 +332,8 @@ body[data-view="hideout"] #map{visibility:hidden}
 .hz-items{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .hz-item{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:7px;background:rgba(255,255,255,.03)}
 .hz-item.ok{background:rgba(95,191,106,.10)}
+.hz-item .ico{width:26px;height:26px;flex:0 0 26px;object-fit:contain;border-radius:4px;background:rgba(255,255,255,.04)}
+.hz-item .ico.ph{background:rgba(255,255,255,.05)}
 .hz-item .nm{flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hz-item .fir{font-size:9px;color:#e2a45c;border:1px solid rgba(226,164,92,.4);border-radius:3px;padding:0 3px;flex:0 0 auto}
 .hz-item .need{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;min-width:52px;text-align:right}

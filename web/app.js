@@ -621,7 +621,8 @@ function renderHideout() {
 
     const items = need.items.map((it) => `
       <div class="hz-item${it.have >= it.c ? " ok" : ""}">
-        <span class="nm">${esc(it.n)}${it.fir ? ' <span class="fir">FIR</span>' : ""}</span>
+        ${it.i ? `<img class="ico" src="./${esc(it.i)}" alt="">` : '<span class="ico ph"></span>'}
+        <span class="nm">${esc(it.n)}${it.fir ? ' <span class="fir">FIR</span>' : ''}</span>
         <span class="need">${money(it.have)}/${money(it.c)}</span>
         <span class="hz-step">
           <button data-act="minus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}">−</button>
