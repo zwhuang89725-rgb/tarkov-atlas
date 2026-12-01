@@ -345,6 +345,17 @@ def main():
                     "o": [[round(p["x"], 1), round(p["z"], 1)] for p in (z.get("outline") or [])][:32],
                 })
         reqs = [r["task"] for r in (t.get("taskRequirements") or []) if r.get("task")]
+        # 任务涉及的完整地图集合：坐标点位 ∪ 目标声明的 maps ∪ 任务主图。
+        # 很多目标（找物品/击杀/撤离）没有 zones 但有 maps，只看 zones 会让这些任务
+        # 在任何地图上都不出现（例：「罪证」要找的文件夹在海关，但坐标只有工厂办公区）。
+        tmaps = {z["map"] for z in zones if z.get("map")}
+        for ob in (t.get("objectives") or []):
+            for m in (ob.get("maps") or []):
+                n = id2norm.get(m)
+                if n:
+                    tmaps.add(n)
+        if id2norm.get(t.get("map")):
+            tmaps.add(id2norm[t.get("map")])
         out_tasks.append({
             "id": tid,
             "n": tasks_zh.get(tid + " name") or tid,
@@ -352,6 +363,7 @@ def main():
                   or tasks_en.get(tid + " description") or "")[:300],
             "tr": t.get("trader"),
             "m": id2norm.get(t.get("map")),
+            "ms": sorted(tmaps),
             "lv": t.get("minPlayerLevel", 0),
             "k": bool(t.get("kappaRequired")),
             "lk": bool(t.get("lightkeeperRequired")),

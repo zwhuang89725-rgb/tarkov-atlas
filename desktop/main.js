@@ -441,6 +441,8 @@ app.whenReady().then(async () => {
                   tsFeedLen: (document.getElementById('ts-feed') || {}).innerText || '',
                   doneCount: window.ATLAS && window.ATLAS.done && window.ATLAS.done.size,
                   activeCount: window.ATLAS && window.ATLAS.active && window.ATLAS.active.size,
+                  activeIds: window.ATLAS && window.ATLAS.active ? [...window.ATLAS.active].slice(-12) : [],
+                  activeNames: window.ATLAS && window.ATLAS.active ? [...window.ATLAS.active].slice(-6).map((id) => (window.ATLAS.taskById.get(id) || {}).n) : [],
                   pinScope: window.ATLAS && window.ATLAS.pinScope,
                   pinsOnMap: window.ATLAS && window.ATLAS.counts && window.ATLAS.counts.taskPins,
                   progress: (document.getElementById('pg-text') || {}).textContent || ''})`);

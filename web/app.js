@@ -144,19 +144,27 @@ function renderLiveCard() {
   if (!box || !S.current) return;
   const cur = S.current.norm;
   const list = S.tasks
-    .filter((t) => S.active.has(t.id) && !S.done.has(t.id) && t.z.some((z) => z.map === cur))
+    .filter((t) => S.active.has(t.id) && !S.done.has(t.id) && onMap(t, cur))
     .sort((a, b) => (b.k - a.k) || (a.lv - b.lv) || a.n.localeCompare(b.n, "zh"));
   if (cnt) cnt.textContent = list.length ? list.length : "";
   if (!list.length) {
     box.innerHTML = '<div class="empty">本图没有进行中的任务<br><span style="font-size:11px">去「任务」里挑要做的</span></div>';
   } else {
-    box.innerHTML = list.slice(0, 3).map((t) => `
-      <div class="lv-item" data-id="${t.id}">
+    box.innerHTML = list.slice(0, 3).map((t) => {
+      const n = taskPts(t, cur).length;
+      // 有归属但没坐标：照常列出（用户要能看到「本图有这个任务」），只标注没点位
+      return `
+      <div class="lv-item" data-id="${t.id}" data-pts="${n}">
         <div class="r1">${esc(t.n)}${t.k ? '<span class="k">KAPPA</span>' : ""}</div>
-        <div class="r2"><i>${esc(S.traders[t.tr] || "?")}</i><i>${taskPts(t, cur).length} 个点位</i><i>Lv.${t.lv}</i></div>
-      </div>`).join("");
+        <div class="r2"><i>${esc(S.traders[t.tr] || "?")}</i><i${n ? "" : ' class="nopts"'}>${n ? n + " 个点位" : "无坐标点位"}</i><i>Lv.${t.lv}</i></div>
+      </div>`;
+    }).join("");
     box.querySelectorAll(".lv-item").forEach((el) => {
-      el.onclick = () => { openDetail(el.dataset.id); focusTask(el.dataset.id); };
+      el.onclick = () => {
+        openDetail(el.dataset.id);
+        if (+el.dataset.pts) focusTask(el.dataset.id);
+        else tip("这个任务的坐标点位数据缺失，详情里看目标文案");
+      };
     });
   }
   if (more) more.textContent = list.length > 3 ? `+ 本图还有 ${list.length - 3} 个进行中` : "";
@@ -582,8 +590,26 @@ function taskPts(t, mapNorm) {
   return dedupePts((t.z || []).filter((z) => !mapNorm || z.map === mapNorm));
 }
 
+// 任务涉及的地图集合：build.py 出的 ms（含无坐标目标声明的 maps）+ 兜底 zones/主图
+function taskMaps(t) {
+  if (t._ms) return t._ms;
+  const ms = new Set(t.ms || []);
+  (t.z || []).forEach((z) => { if (z.map) ms.add(z.map); });
+  if (t.m) ms.add(t.m);
+  return (t._ms = [...ms]);
+}
+// 覆盖到这么多张图的目标（如「在任意地图击杀撤离」）不参与本图归属，
+// 否则它会在每张图都跳出来占满「本图进行中」
+const ANY_MAP_MIN = 8;
+function onMap(t, cur) {
+  if (!cur) return false;
+  const ms = taskMaps(t);
+  if (ms.length >= ANY_MAP_MIN) return taskPts(t, cur).length > 0;
+  return ms.indexOf(cur) >= 0;
+}
+
 function currentTasks() {
-  return S.tasks.filter((t) => taskPts(t, S.current.norm).length > 0);
+  return S.tasks.filter((t) => onMap(t, S.current.norm));
 }
 
 // 当前图上要画的任务点位：默认只画「进行中」（接了还没做完的）
@@ -643,7 +669,7 @@ function renderTasksView() {
     if (S.filter.kappa && !t.k) return false;
     if (S.filter.trader && t.tr !== S.filter.trader) return false;
     if (S.filter.hideDone && S.done.has(t.id)) return false;
-    if (S.tvOnlyMap && !(t.m === cur || t.z.some((z) => z.map === cur))) return false;
+    if (S.tvOnlyMap && !onMap(t, cur)) return false;
     if (q && !(t.n.toLowerCase().includes(q) || (t.d || "").toLowerCase().includes(q))) return false;
     return true;
   }).sort((a, b) => (b.k - a.k) || (a.lv - b.lv) || a.n.localeCompare(b.n, "zh"));
@@ -665,7 +691,8 @@ function renderTasksView() {
       .map((o) => `<div>· ${esc(o.d)}</div>`).join("");
     return `<div class="tv-card on" data-id="${t.id}">
       <div class="tv-head"><span class="tv-name">${esc(t.n)}</span>${t.k ? '<span class="tv-k">KAPPA</span>' : ""}</div>
-      <div class="tv-meta">${esc(S.traders[t.tr] || "?")} · Lv.${t.lv}${here ? ` · <em>本图 ${here} 个点位</em>` : ""}</div>
+      <div class="tv-meta">${esc(S.traders[t.tr] || "?")} · Lv.${t.lv}${here ? ` · <em>本图 ${here} 个点位</em>`
+        : (cur && onMap(t, cur) ? ' · <em class="nopts">本图 · 无坐标点位</em>' : "")}</div>
       ${objs ? `<div class="tv-objs">${objs}</div>` : ""}
       <div class="tv-acts">
         <button class="pri" data-act="focus" data-id="${t.id}">定位</button>
@@ -680,7 +707,7 @@ function renderTasksView() {
       <input type="checkbox" ${S.done.has(t.id) ? "checked" : ""} data-id="${t.id}">
       <span class="n">${esc(t.n)}${t.k ? ' <span class="tv-k">KAPPA</span>' : ""}</span>
       <span class="tag">${esc(S.traders[t.tr] || "")}</span>
-      <span class="m">Lv.${t.lv}${here ? " · 本图" + here : ""}</span>
+      <span class="m">Lv.${t.lv}${here ? " · 本图" + here : (cur && onMap(t, cur) ? " · 本图无坐标" : "")}</span>
     </div>`;
   };
 
@@ -944,7 +971,7 @@ function filteredTasks() {
     if (f.kappa && !t.k) return false;
     if (f.trader && t.tr !== f.trader) return false;
     if (f.hideDone && S.done.has(t.id)) return false;
-    if (f.onlyMap && !(t.m === S.current.norm || t.z.some((z) => z.map === S.current.norm))) return false;
+    if (f.onlyMap && !onMap(t, S.current.norm)) return false;
     if (q && !(t.n.toLowerCase().includes(q) || (t.d || "").toLowerCase().includes(q))) return false;
     return true;
   }).sort((a, b) => (b.k - a.k) || (a.lv - b.lv) || a.n.localeCompare(b.n, "zh"));
@@ -1039,8 +1066,9 @@ function taskDetailHtml(id) {
   if (!t) return "";
   const cur = S.current ? S.current.norm : null;
   const here = cur ? taskPts(t, cur).length : 0;
-  const maps = [...new Set(t.z.map((z) => z.map).concat(t.m || []))]
-    .filter(Boolean).map((m) => { const x = S.maps.find((y) => y.norm === m); return x ? x.name : m; });
+  const ms = taskMaps(t);
+  const anyMap = ms.length >= ANY_MAP_MIN;
+  const maps = ms.map((m) => { const x = S.maps.find((y) => y.norm === m); return x ? x.name : m; });
   const objs = (t.obj || []).filter((o) => o.d);
   const reqs = (t.req || []).map((r) => S.taskById.get(r)).filter(Boolean);
   const rw = t.rw || {};
@@ -1058,7 +1086,7 @@ function taskDetailHtml(id) {
     <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
     <div class="meta">
       ${esc(S.traders[t.tr] || "?")} · 需求等级 ${t.lv}${t.lk ? " · 需 Lightkeeper" : ""}<br>
-      ${maps.length ? "地图：" + maps.map(esc).join("、") : "无地图归属"}${
+      ${anyMap ? "地图：任意地图（不限定）" : maps.length ? "地图：" + maps.map(esc).join("、") : "无地图归属"}${
         taskPts(t).length ? ` · ${here ? `本图 ${here} / 共 ${taskPts(t).length}` : "共 " + taskPts(t).length} 个点位` : ""}
     </div>
     ${t.d ? `<div class="desc">${esc(t.d)}</div>` : ""}
