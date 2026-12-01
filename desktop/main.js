@@ -340,6 +340,25 @@ app.whenReady().then(async () => {
     });
     if (first) send("position", first);
 
+    // 一键重置任务进度（命令行用）：写断点 + 清 renderer 记录
+    const resetArg = process.argv.find((a) => a.startsWith("--reset-tasks"));
+    if (resetArg) {
+      setTimeout(async () => {
+        const d = new Date();
+        const p2 = (n) => String(n).padStart(2, "0");
+        const ts = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ` +
+                   `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.000`;
+        saveCfg({ eventSince: ts });
+        seenEvents.clear();
+        fileSize.clear();
+        await win.webContents.executeJavaScript(
+          "(function(){ if (window.atlasResetTasks) window.atlasResetTasks(); return 1; })()"
+        ).catch(() => {});
+        log("reset-tasks done, breakpoint", ts);
+        console.log("RESET_TASKS_OK " + ts);
+      }, 2500);
+    }
+
     // 任务进度：等界面挂好监听再开始读日志（否则回填事件会丢）
     const logsArg = process.argv.find((a) => a.startsWith("--logs="));
     setTimeout(() => {

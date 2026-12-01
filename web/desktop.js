@@ -455,6 +455,17 @@
       renderStatus();
     });
 
+    window.addEventListener("atlas-tasks-reset", () => {
+      applied = new Set();
+      autoAdded = new Set();
+      deferred = [];
+      queue = [];
+      localStorage.setItem(APPLIED_KEY, "[]");
+      localStorage.setItem(ADDED_KEY, "[]");
+      autoCount = 0;
+      renderStatus();
+    });
+
     window.atlas.onTaskEvents(onEvents);
 
     // 面板在 env 到达后建；任务数据可能晚于事件到达，靠定时器冲刷队列

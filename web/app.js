@@ -1228,6 +1228,7 @@ window.atlasResetTasks = () => {
   renderTaskList();
   renderLiveCard();
   if (S.view === "tasks") renderTasksView();
+  window.dispatchEvent(new Event("atlas-tasks-reset"));
   return true;
 };
 window.atlasTip = tip;
