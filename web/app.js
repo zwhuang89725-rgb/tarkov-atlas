@@ -95,6 +95,7 @@ async function boot() {
   renderTraderFilter();
   updatePinScopeUI();
   bindUI();
+  syncFilterChips();
   renderLegend();
   updateProgress();
   renderMapStrip();
@@ -526,6 +527,100 @@ function drawTaskPins() {
   updateCounts();
 }
 
+/* ---------------- 任务页（局外） ---------------- */
+function renderTasksView() {
+  const body = document.getElementById("tv-body");
+  if (!body) return;
+  const cur = S.current ? S.current.norm : null;
+  const list = filteredTasks();                    // 已按 Kappa / 等级排序
+  const active = list.filter((t) => S.active.has(t.id) && !S.done.has(t.id));
+  const todo = list.filter((t) => !S.active.has(t.id) && !S.done.has(t.id));
+  const done = list.filter((t) => S.done.has(t.id));
+
+  const total = S.tasks.length;
+  const nDone = S.tasks.filter((t) => S.done.has(t.id)).length;
+  const kTotal = S.tasks.filter((t) => t.k).length;
+  const kDone = S.tasks.filter((t) => t.k && S.done.has(t.id)).length;
+  const st = document.getElementById("tv-stats");
+  const nActive = S.tasks.filter((t) => S.active.has(t.id) && !S.done.has(t.id)).length;
+  if (st) st.innerHTML = `完成 <b>${nDone}</b>/${total} · Kappa <b>${kDone}</b>/${kTotal} · 进行中 <b>${nActive}</b> · 当前筛选 ${list.length} 条`;
+
+  const cardHtml = (t) => {
+    const here = cur ? t.z.filter((z) => z.map === cur).length : 0;
+    const objs = (t.obj || []).filter((o) => o.d).slice(0, 2)
+      .map((o) => `<div>· ${esc(o.d)}</div>`).join("");
+    return `<div class="tv-card on" data-id="${t.id}">
+      <div class="tv-head"><span class="tv-name">${esc(t.n)}</span>${t.k ? '<span class="tv-k">KAPPA</span>' : ""}</div>
+      <div class="tv-meta">${esc(S.traders[t.tr] || "?")} · Lv.${t.lv}${here ? ` · <em>本图 ${here} 个点位</em>` : ""}</div>
+      ${objs ? `<div class="tv-objs">${objs}</div>` : ""}
+      <div class="tv-acts">
+        <button class="pri" data-act="focus" data-id="${t.id}">定位</button>
+        <button data-act="done" data-id="${t.id}">标记完成</button>
+      </div>
+    </div>`;
+  };
+
+  const rowHtml = (t) => {
+    const here = cur ? t.z.filter((z) => z.map === cur).length : 0;
+    return `<div class="tv-row${S.done.has(t.id) ? " done" : ""}" data-id="${t.id}">
+      <input type="checkbox" ${S.done.has(t.id) ? "checked" : ""} data-id="${t.id}">
+      <span class="n">${esc(t.n)}${t.k ? ' <span class="tv-k">KAPPA</span>' : ""}</span>
+      <span class="tag">${esc(S.traders[t.tr] || "")}</span>
+      <span class="m">Lv.${t.lv}${here ? " · 本图" + here : ""}</span>
+    </div>`;
+  };
+
+  let html = "";
+  if (active.length) {
+    html += `<div class="tv-group-h"><b>进行中</b>${active.length} 个</div>
+      <div class="tv-grid">${active.slice(0, 12).map(cardHtml).join("")}</div>`;
+    if (active.length > 12) html += `<div class="tv-more" id="tv-more-active">还有 ${active.length - 12} 个进行中，用搜索缩小范围</div>`;
+  }
+  if (todo.length) {
+    html += `<div class="tv-group-h"><b>未完成</b>${todo.length} 个</div>
+      ${todo.slice(0, 120).map(rowHtml).join("")}`;
+    if (todo.length > 120) html += `<div class="tv-more">还有 ${todo.length - 120} 个，用搜索缩小范围</div>`;
+  }
+  if (done.length) {
+    html += `<div class="tv-group-h"><b>已完成</b>${done.length} 个</div>
+      ${done.slice(0, 80).map(rowHtml).join("")}`;
+    if (done.length > 80) html += `<div class="tv-more">还有 ${done.length - 80} 个已完成</div>`;
+  }
+  if (!html) html = '<div class="tv-empty">没有符合条件的任务</div>';
+  body.innerHTML = html;
+
+  // 交互
+  body.querySelectorAll("[data-act]").forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const id = b.dataset.id;
+      if (b.dataset.act === "focus") { focusTask(id); setView("map"); }
+      if (b.dataset.act === "done") { toggleTask(id, true); }
+    };
+  });
+  body.querySelectorAll(".tv-card").forEach((c) => {
+    c.onclick = () => {
+      openDetail(c.dataset.id);
+      focusTask(c.dataset.id);
+      setView("map");
+    };
+  });
+  body.querySelectorAll('.tv-row input[type=checkbox]').forEach((cb) => {
+    cb.onclick = (e) => {
+      e.stopPropagation();
+      toggleTask(cb.dataset.id, cb.checked);
+    };
+  });
+  body.querySelectorAll(".tv-row").forEach((r) => {
+    r.onclick = (e) => {
+      if (e.target.tagName === "INPUT") return;
+      openDetail(r.dataset.id);
+      focusTask(r.dataset.id);
+      setView("map");
+    };
+  });
+}
+
 /* ---------------- 藏身处（局外建造） ---------------- */
 function hzSave() {
   localStorage.setItem(HZ_KEY, JSON.stringify(S.hz));
@@ -673,23 +768,38 @@ function setView(v) {
     b.classList.toggle("on", b.dataset.view === v);
   });
   const hz = document.getElementById("hideout-view");
+  const tv = document.getElementById("tasks-view");
   if (hz) hz.classList.toggle("hidden", v !== "hideout");
-  if (v === "hideout") {
-    renderHideout();
-  } else if (S.map) {
-    setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
-  }
+  if (tv) tv.classList.toggle("hidden", v !== "tasks");
+  if (v === "hideout") renderHideout();
+  else if (v === "tasks") renderTasksView();
+  else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
   updateProgress();
   toggleMapPop(false);
 }
 
 /* ---------------- 任务列表 ---------------- */
 function renderTraderFilter() {
-  const sel = document.getElementById("trader");
-  [...new Set(S.tasks.map((t) => t.tr).filter(Boolean))].forEach((id) => {
-    const o = document.createElement("option");
-    o.value = id; o.textContent = S.traders[id] || id;
-    sel.appendChild(o);
+  const ids = [...new Set(S.tasks.map((t) => t.tr).filter(Boolean))];
+  ["trader", "tv-trader"].forEach((elId) => {
+    const sel = document.getElementById(elId);
+    if (!sel) return;
+    ids.forEach((id) => {
+      const o = document.createElement("option");
+      o.value = id; o.textContent = S.traders[id] || id;
+      sel.appendChild(o);
+    });
+  });
+}
+
+// 抽屉与任务页的筛选状态互相同步
+function syncFilterChips() {
+  document.querySelectorAll(".chip[data-f]").forEach((b) => {
+    b.classList.toggle("on", !!S.filter[b.dataset.f]);
+  });
+  [["tv-kappa", "kappa"], ["tv-onlymap", "onlyMap"], ["tv-hidedone", "hideDone"]].forEach(([id, k]) => {
+    const b = document.getElementById(id);
+    if (b) b.classList.toggle("on", !!S.filter[k]);
   });
 }
 
@@ -741,6 +851,7 @@ function toggleTask(id, on) {
   updateProgress();
   drawTaskPins();
   renderTaskList();
+  if (S.view === "tasks") renderTasksView();
   if (!document.getElementById("detail").classList.contains("hidden")) openDetail(id);
 }
 
@@ -754,6 +865,7 @@ function markDoneBatch(ids) {
   drawTaskPins();
   renderTaskList();
   renderLiveCard();
+  if (S.view === "tasks") renderTasksView();
   return fresh;
 }
 
@@ -848,11 +960,38 @@ function bindUI() {
     b.onclick = () => {
       const k = b.dataset.f;
       S.filter[k] = !S.filter[k];
-      b.classList.toggle("on", S.filter[k]);
-      if (k === "kappa" && S.filter.kappa && S.filter.onlyMap) {
-        S.filter.onlyMap = false;
-        document.querySelector('.chip[data-f="onlyMap"]').classList.remove("on");
-      }
+      if (k === "kappa" && S.filter.kappa && S.filter.onlyMap) S.filter.onlyMap = false;
+      syncFilterChips();
+      renderTaskList();
+      if (S.view === "tasks") renderTasksView();
+    };
+  });
+
+  // 任务页的筛选控件
+  const tvq = document.getElementById("tv-q");
+  if (tvq) tvq.oninput = (e) => {
+    S.filter.q = e.target.value;
+    renderTasksView();
+    const q2 = document.getElementById("q");
+    if (q2) q2.value = e.target.value;
+    renderTaskList();
+  };
+  const tvt = document.getElementById("tv-trader");
+  if (tvt) tvt.onchange = (e) => {
+    S.filter.trader = e.target.value;
+    const t2 = document.getElementById("trader");
+    if (t2) t2.value = e.target.value;
+    renderTasksView();
+    renderTaskList();
+  };
+  [["tv-kappa", "kappa"], ["tv-onlymap", "onlyMap"], ["tv-hidedone", "hideDone"]].forEach(([id, k]) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.onclick = () => {
+      S.filter[k] = !S.filter[k];
+      if (k === "kappa" && S.filter.kappa && S.filter.onlyMap) S.filter.onlyMap = false;
+      syncFilterChips();
+      renderTasksView();
       renderTaskList();
     };
   });
@@ -948,6 +1087,7 @@ window.atlasTip = tip;
 window.openDrawer = openDrawer;
 window.setView = setView;
 window.renderHideout = renderHideout;
+window.renderTasksView = renderTasksView;
 window.closeDrawer = closeDrawer;
 window.setDrawerTab = setDrawerTab;
 

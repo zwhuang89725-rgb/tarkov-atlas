@@ -28,6 +28,7 @@
 
   <div class="viewtabs">
     <button data-view="map" class="on">地图</button>
+    <button data-view="tasks">任务</button>
     <button data-view="hideout">藏身处</button>
   </div>
 
@@ -114,6 +115,21 @@
 </aside>
 
 <div id="scrim" class="scrim hidden"></div>
+
+<!-- ============ 任务（局外） ============ -->
+<section id="tasks-view" class="tasks-view hidden">
+  <div class="tv-toolbar glass">
+    <div class="tv-title">任务</div>
+    <div class="tv-stats" id="tv-stats"></div>
+    <div class="spacer"></div>
+    <input id="tv-q" class="tv-input" type="search" placeholder="搜索任务 / 描述…" />
+    <select id="tv-trader" class="tv-input"><option value="">全部商人</option></select>
+    <button class="chip" id="tv-kappa">仅 Kappa</button>
+    <button class="chip on" id="tv-onlymap">仅当前图</button>
+    <button class="chip" id="tv-hidedone">隐藏已完成</button>
+  </div>
+  <div id="tv-body" class="tv-body"></div>
+</section>
 
 <!-- ============ 藏身处（局外） ============ -->
 <section id="hideout-view" class="hideout-view hidden">
