@@ -472,3 +472,13 @@ body[data-view="tasks"] #map{visibility:hidden}
 .tv-row.sel{background:rgba(78,201,224,.10)}
 /* 地图浮层详情加宽（内容含奖励） */
 .detail{width:378px}
+
+/* ---- 中文地名标注 ---- */
+.layer-row .layer-glyph{width:16px;height:16px;flex:0 0 16px;display:grid;place-items:center;
+  font-size:10px;line-height:1;color:var(--gold);border:1px solid rgba(200,170,100,.45);border-radius:3px}
+.lm span{position:absolute;left:0;top:0;transform:translate(-50%,-50%) translateY(-7px);white-space:nowrap;
+  font-size:11px;letter-spacing:.3px;color:#e9e3d3;opacity:.92;pointer-events:none;
+  text-shadow:0 0 3px #000,0 0 3px #000,0 1px 3px rgba(0,0,0,.9)}
+.lm.major span{font-size:12.5px;font-weight:600;color:#ffe0a8;opacity:.96;
+  transform:translate(-50%,-50%) translateY(-8px);
+  text-shadow:0 0 4px #000,0 0 4px #000,0 1px 3px rgba(0,0,0,.95)}

@@ -22,6 +22,7 @@ const S = {
   pinScope: localStorage.getItem(PIN_SCOPE_KEY) || "active",
   view: "map",                       // map | hideout
   hideout: [],                       // 藏身处设施（build.py 编译）
+  landmarks: {},                     // 中文地名：{ 地图norm: [{n,x,z,r}] }
   hz: JSON.parse(localStorage.getItem(HZ_KEY) || "{}"),   // { stationId: {lv, got:{}} }
   hzSort: "ready",
   tvOnlyMap: false,        // 任务页默认看全部任务，不跟地图筛选联动
@@ -31,6 +32,7 @@ const S = {
     extractPmc: true, extractScav: true, extractShared: true, extractTransit: true,
     spawnPmc: false, spawnScav: false, spawnBoss: false,
     taskPins: true, containers: false, locks: true, hazards: true,
+    landmarks: true,
   },
   counts: {},
   floor: 0,
@@ -74,6 +76,7 @@ const LAYERS = [
   ]},
   { g: "任务", items: [
     { k: "taskPins", label: "任务标点", icon: "quest_objective.png" },
+    { k: "landmarks", label: "中文地名", icon: null },
   ]},
   { g: "物资与环境", items: [
     { k: "containers", label: "战利品容器", icon: "container_crate.png" },
@@ -84,13 +87,16 @@ const LAYERS = [
 
 /* ---------------- 启动 ---------------- */
 async function boot() {
-  const [maps, tasks, traders, hideout] = await Promise.all([
+  let landmarks;
+  const [maps, tasks, traders, hideout, lm] = await Promise.all([
     fetch("./data/maps.json").then((r) => r.json()),
     fetch("./data/tasks.json").then((r) => r.json()),
     fetch("./data/traders.json").then((r) => r.json()),
     fetch("./data/hideout.json").then((r) => r.json()).catch(() => []),
+    fetch("./data/landmarks.json").then((r) => r.json()).catch(() => ({})),
   ]);
-  S.maps = maps; S.tasks = tasks; S.traders = traders; S.hideout = hideout || [];
+  landmarks = lm || {};
+  S.maps = maps; S.tasks = tasks; S.traders = traders; S.hideout = hideout || []; S.landmarks = landmarks;
   tasks.forEach((t) => S.taskById.set(t.id, t));
 
   renderMapList();
@@ -222,7 +228,7 @@ function closeDrawer() {
 }
 
 /* ---------------- 侧栏：图层 ---------------- */
-const CORE_LAYERS = ["extractPmc", "extractScav", "extractShared", "taskPins", "locks", "hazards"];
+const CORE_LAYERS = ["extractPmc", "extractScav", "extractShared", "taskPins", "landmarks", "locks", "hazards"];
 
 function renderLayerPanel() {
   const box = document.getElementById("layer-panel");
@@ -237,7 +243,9 @@ function renderLayerPanel() {
     row.className = "layer-row" + (S.layers[it.k] ? "" : " off");
     row.dataset.k = it.k;
     row.title = it.label;
-    row.innerHTML = `<span class="cb"></span><img src="./icons/${it.icon}" alt="">
+    row.innerHTML = `<span class="cb"></span>${it.icon
+      ? `<img src="./icons/${it.icon}" alt="">`
+      : '<span class="layer-glyph">名</span>'}
       <span class="lbl">${it.label}</span><span class="cnt" data-cnt="${it.k}"></span>`;
     if (it.k === "taskPins") row.querySelector(".lbl").id = "pin-label";
     row.onclick = () => {
@@ -568,8 +576,39 @@ async function drawAll() {
     });
   }
 
+  renderLandmarks();
   drawTaskPins();
   updateCounts();
+}
+
+/* 中文地名：撤离点名自动生成 + 人工校对的建筑名。
+   r=1 主要（任何缩放都显示、字大一号），r=2 次要（放大一级后才出现，避免小地图糊成一片） */
+function renderLandmarks() {
+  if (!S.markerLayer) return;
+  if (!S.layers.landmarks) return;
+  const list = (S.landmarks && S.landmarks[S.current.norm]) || [];
+  if (!list.length) return;
+  const zi = S.current.minZoom || 2;
+  // 这张图没有人工校对的「主要地名」时，次要地标也全显示，否则初始视图一片空白像是没生效
+  const showMinor = !list.some((p) => p.r === 1) || S.map.getZoom() >= zi + 1.2;
+  const placed = [];   // 同一处的多个地名（海岸线那几个攀岩通道）要上下错开，否则叠成一团
+  list.forEach((p) => {
+    const major = p.r === 1;
+    if (!major && !showMinor) return;
+    S.counts.landmarks = (S.counts.landmarks || 0) + 1;
+    const near = placed.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 35).length;
+    placed.push(p);
+    const dy = near ? -7 + near * 16 : 0;
+    L.marker(ll(p.x, p.z), {
+      icon: L.divIcon({
+        className: "lm" + (major ? " major" : ""),
+        html: `<span${dy ? ` style="transform:translate(-50%,-50%) translateY(${dy}px)"` : ""}>${esc(p.n)}</span>`,
+        iconSize: null, iconAnchor: [0, 0],
+      }),
+      keyboard: false,
+      interactive: false,   // 文字不挡地图点击
+    }).addTo(S.markerLayer);
+  });
 }
 
 /* ---------------- 任务标点 ---------------- */

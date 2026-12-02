@@ -471,6 +471,32 @@ def main():
     dump("tasks.json", out_tasks)
     dump("traders.json", traders)
     dump("hideout.json", hideout_out)
+
+    # 中文地名层：撤离点名自动生成（坐标权威）+ config/landmarks.json 的人工地名（r=1，优先）
+    manual_path = os.path.join(ROOT, "config", "landmarks.json")
+    manual = {}
+    if os.path.exists(manual_path):
+        with open(manual_path, encoding="utf-8") as f:
+            manual = {k: v for k, v in json.load(f).items() if not k.startswith("_")}
+    landmarks = {}
+    for key, mk in markers.items():
+        seen, items = set(), []
+        for e in mk.get("extracts") or []:
+            n = (e.get("n") or "").strip()
+            if not n or n in seen:
+                continue
+            seen.add(n)
+            items.append({"n": n, "x": round(e["x"], 1), "z": round(e["z"], 1), "r": 2})
+        # 人工地名 18 游戏单位以内的撤离点名让位（同一个门口挂两行字会叠在一起）
+        for it in manual.get(key) or []:
+            items = [x for x in items
+                     if x["n"] != it["n"]
+                     and (x["x"] - it["x"]) ** 2 + (x["z"] - it["z"]) ** 2 > 18 * 18]
+            seen.add(it["n"])
+            items.append({"n": it["n"], "x": it["x"], "z": it["z"], "r": it.get("r", 1)})
+        landmarks[key] = items
+    dump("landmarks.json", landmarks)
+
     os.makedirs(os.path.join(WEB, "data", "markers"), exist_ok=True)
     total = 0
     for k, v in markers.items():
