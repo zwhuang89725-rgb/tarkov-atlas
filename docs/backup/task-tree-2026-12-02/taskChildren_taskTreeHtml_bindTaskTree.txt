@@ -1,0 +1,182 @@
+/* ---------------- 任务树（按前置关系） ---------------- */
+/* 任务之间有 taskRequirements 前置关系（503 个任务里 203 个有前置，链最深 18 级）。
+   树模式 = 按商人分组，从「在本组里没有前置」的任务开始逐级缩进，一眼看出下一步该做什么。
+   一个任务最多 5 个子任务，所以不会炸成一片。 */
+function taskChildren() {
+  if (S._children) return S._children;
+  const ch = new Map();
+  S.tasks.forEach((t) => (t.req || []).forEach((r) => {
+    if (!S.taskById.has(r)) return;          // 前置不在库里（活动任务等）就断在这里
+    if (!ch.has(r)) ch.set(r, []);
+    ch.get(r).push(t.id);
+  }));
+  return (S._children = ch);
+}
+
+function taskTreeHtml(list, cur) {
+  const inSet = new Set(list.map((t) => t.id));
+  const ch = taskChildren();
+  const NW = 172, NH = 24;              // 节点尺寸
+  const COL = NW + 8;                   // 同层兄弟的水平间距
+  const ROW = 62;                       // 每一层的垂直间距
+  const byTrader = new Map();
+  list.forEach((t) => {
+    const k = t.tr || "?";
+    if (!byTrader.has(k)) byTrader.set(k, []);
+    byTrader.get(k).push(t);
+  });
+  // 有进行中任务的商人排前面，打开就能看到手上的活
+  const actCnt = (k) => byTrader.get(k).filter((t) => S.active.has(t.id) && !S.done.has(t.id)).length;
+  const traders = [...byTrader.keys()].sort((a, b) =>
+    actCnt(b) - actCnt(a) || (S.traders[a] || "").localeCompare(S.traders[b] || "", "zh"));
+
+  // 布局：每个商人一个横向区块，块内任务链自上而下生长（根在上、后续在下）
+  let bx = 0, maxH = 0;
+  const blocks = [];
+  traders.forEach((tr) => {
+    const arr = byTrader.get(tr);
+    const ids = new Set(arr.map((t) => t.id));
+    const pos = new Map();
+    let cursor = 0;
+    const walk = (id, depth) => {
+      if (pos.has(id)) return pos.get(id).x;
+      pos.set(id, null);
+      const kids = (ch.get(id) || []).filter((c) => ids.has(c) && !pos.has(c));
+      let x;
+      if (!kids.length) {
+        x = cursor; cursor += COL;
+      } else {
+        const xs = kids.map((k) => walk(k, depth + 1));
+        x = (Math.min(...xs) + Math.max(...xs)) / 2;
+      }
+      pos.set(id, { x, y: depth * ROW });
+      return x;
+    };
+    arr.filter((t) => !(t.req || []).some((r) => ids.has(r))).forEach((t) => walk(t.id, 0));
+    arr.forEach((t) => { if (!pos.get(t.id)) walk(t.id, 0); });
+    const w = Math.max(cursor, COL);
+    const h = Math.max(0, ...[...pos.values()].filter(Boolean).map((v) => v.y)) + NH;
+    blocks.push({ tr, arr, ids, pos, x0: bx, w, h: h + 40 });
+    maxH = Math.max(maxH, h + 40);
+    bx += w + 80;
+  });
+
+  let edgesSvg = "", nodesHtml = "";
+  const TOP = 46;                        // 顶部留给商人标题
+  blocks.forEach((b) => {
+    nodesHtml += `<div class="ttc-band" data-y="${TOP + b.x0 * 0}" data-x="${b.x0}"
+      style="left:${b.x0}px;top:8px;width:${b.w}px" title="点击聚焦这个商人">${esc(S.traders[b.tr] || "?")}
+      <i>${b.arr.length} 个 · 已完成 ${b.arr.filter((t) => S.done.has(t.id)).length}</i></div>`;
+    b.arr.forEach((t) => {
+      const p = b.pos.get(t.id);
+      if (!p) return;
+      const st = S.done.has(t.id) ? "done" : S.active.has(t.id) ? "on" : "";
+      const here = cur ? taskPts(t, cur).length : 0;
+      const mapTag = here ? `<b>${here}</b>` : (cur && onMap(t, cur) ? '<b class="np">·</b>' : "");
+      const L = b.x0 + p.x, T = TOP + p.y;
+      nodesHtml += `<div class="ttc-node ${st}" data-id="${t.id}" title="${esc(t.n)} · Lv.${t.lv}"
+        style="left:${L}px;top:${T}px">${esc(t.n.length > 14 ? t.n.slice(0, 14) + "…" : t.n)}${mapTag}</div>`;
+      (ch.get(t.id) || []).forEach((c) => {
+        if (!b.ids.has(c)) return;
+        const cp = b.pos.get(c);
+        if (!cp) return;
+        const x1 = L + NW / 2, y1 = T + NH;
+        const x2 = b.x0 + cp.x + NW / 2, y2 = TOP + cp.y;
+        const midY = (y1 + y2) / 2;
+        const cls = S.done.has(t.id) && S.done.has(c) ? "done" : "";
+        edgesSvg += `<path class="${cls}" marker-end="url(#ttc-arrow)" d="M${x1} ${y1} C${x1} ${midY} ${x2} ${midY} ${x2} ${y2}"/>`;
+      });
+    });
+  });
+
+  const W = Math.max(bx, 800), H = TOP + maxH + 40;
+  return '<div class="ttc-toolbar">'
+    + '<span class="ttc-hint">滚轮缩放 · 拖动平移 · 点节点看详情 · 点商人名聚焦</span>'
+    + '<button data-zoom="-">−</button><button data-zoom="+">＋</button>'
+    + '<button data-zoom="reset">适应</button><span class="ttc-zoom">100%</span></div>'
+    + '<div class="ttc-viewport" id="ttc-vp"><div class="ttc-world" id="ttc-world">'
+    + `<div class="ttc-canvas" style="width:${W}px;height:${H}px">`
+    + `<svg class="ttc-lines" width="${W}" height="${H}">`
+    + `<defs><marker id="ttc-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">`
+    + `<path d="M0 0 L8 4 L0 8 z" fill="rgba(200,170,100,.55)"/></marker></defs>`
+    + edgesSvg + "</svg>" + nodesHtml + "</div></div></div>";
+}
+
+function bindTaskTree(body) {
+  const vp = body.querySelector("#ttc-vp");
+  const world = body.querySelector("#ttc-world");
+  if (vp && world) {
+    let scale = 1, ox = 0, oy = 0, drag = null;
+    const zoomLbl = body.querySelector(".ttc-zoom");
+    const apply = () => {
+      world.style.transform = `translate(${ox}px,${oy}px) scale(${scale})`;
+      if (zoomLbl) zoomLbl.textContent = Math.round(scale * 100) + "%";
+      // 缩得太小就别显示文字了，糊成一片反而看不出结构
+      world.classList.toggle("lod", scale < 0.62);
+    };
+    // 默认 100% 保证可读，直接停在第一个商人那一段
+    (function initView() {
+      scale = 1; ox = 12; oy = 10;
+      apply();
+    })();
+    vp.onwheel = (e) => {
+      e.preventDefault();
+      const rect = vp.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const ns = Math.min(1.6, Math.max(0.25, scale * (e.deltaY > 0 ? 0.9 : 1.1)));
+      ox = mx - (mx - ox) * (ns / scale);
+      oy = my - (my - oy) * (ns / scale);
+      scale = ns; apply();
+    };
+    vp.onmousedown = (e) => {
+      if (e.target.closest(".ttc-node")) return;
+      drag = { x: e.clientX, y: e.clientY, ox, oy };
+      vp.classList.add("dragging");
+    };
+    window.addEventListener("mousemove", (e) => {
+      if (!drag) return;
+      ox = drag.ox + (e.clientX - drag.x);
+      oy = drag.oy + (e.clientY - drag.y);
+      apply();
+    });
+    window.addEventListener("mouseup", () => {
+      drag = null;
+      if (vp) vp.classList.remove("dragging");
+    });
+    body.querySelectorAll(".ttc-band").forEach((band) => {
+      band.onclick = () => {
+        const x = +band.dataset.x || 0;
+        ox = 14 - x * scale;      // 商人是横向并排的，聚焦它的区块
+        oy = 10;
+        apply();
+      };
+    });
+    body.querySelectorAll("[data-zoom]").forEach((b) => {
+      b.onclick = () => {
+        const z = b.dataset.zoom;
+        if (z === "reset") { scale = 1; ox = 0; oy = 0; }
+        else {
+          const ns = Math.min(1.6, Math.max(0.25, scale * (z === "+" ? 1.15 : 0.87)));
+          const rect = vp.getBoundingClientRect();
+          const mx = rect.width / 2, my = rect.height / 2;
+          ox = mx - (mx - ox) * (ns / scale);
+          oy = my - (my - oy) * (ns / scale);
+          scale = ns;
+        }
+        apply();
+      };
+    });
+  }
+  body.querySelectorAll(".ttc-node").forEach((n) => {
+    n.onclick = () => showTaskDetail(n.dataset.id);
+  });
+}
+
+/* 从任务页跳到地图并定位（先切视图，等地图可见后 focusTask 再弹详情） */
+function goTaskFromTasks(id) {
+  setView("map");
+  setTimeout(async () => {
+    try { await focusTask(id); } finally { openDetail(id); }
+  }, 120);
+}
+

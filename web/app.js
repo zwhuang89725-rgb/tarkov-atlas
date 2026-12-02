@@ -27,7 +27,6 @@ const S = {
   hzSort: "ready",
   tvOnlyMap: false,        // 任务页默认看全部任务，不跟地图筛选联动
   tvShowDone: false,       // 已完成分组默认收起
-  tvTree: localStorage.getItem("atlas_tv_tree") === "1",   // 任务页用任务树展示
   ttFold: new Set(JSON.parse(localStorage.getItem("atlas_tt_fold") || "[]")),   // 折叠的商人组
   ttClosed: new Set(),     // 折叠的任务节点（默认全展开）
   filter: { q: "", trader: "", kappa: false, onlyMap: true, hideDone: false },
@@ -753,173 +752,6 @@ function taskChildren() {
   return (S._children = ch);
 }
 
-function taskTreeHtml(list, cur) {
-  const inSet = new Set(list.map((t) => t.id));
-  const ch = taskChildren();
-  const NW = 172, NH = 24;              // 节点尺寸
-  const COL = NW + 8;                   // 同层兄弟的水平间距
-  const ROW = 62;                       // 每一层的垂直间距
-  const byTrader = new Map();
-  list.forEach((t) => {
-    const k = t.tr || "?";
-    if (!byTrader.has(k)) byTrader.set(k, []);
-    byTrader.get(k).push(t);
-  });
-  // 有进行中任务的商人排前面，打开就能看到手上的活
-  const actCnt = (k) => byTrader.get(k).filter((t) => S.active.has(t.id) && !S.done.has(t.id)).length;
-  const traders = [...byTrader.keys()].sort((a, b) =>
-    actCnt(b) - actCnt(a) || (S.traders[a] || "").localeCompare(S.traders[b] || "", "zh"));
-
-  // 布局：每个商人一个横向区块，块内任务链自上而下生长（根在上、后续在下）
-  let bx = 0, maxH = 0;
-  const blocks = [];
-  traders.forEach((tr) => {
-    const arr = byTrader.get(tr);
-    const ids = new Set(arr.map((t) => t.id));
-    const pos = new Map();
-    let cursor = 0;
-    const walk = (id, depth) => {
-      if (pos.has(id)) return pos.get(id).x;
-      pos.set(id, null);
-      const kids = (ch.get(id) || []).filter((c) => ids.has(c) && !pos.has(c));
-      let x;
-      if (!kids.length) {
-        x = cursor; cursor += COL;
-      } else {
-        const xs = kids.map((k) => walk(k, depth + 1));
-        x = (Math.min(...xs) + Math.max(...xs)) / 2;
-      }
-      pos.set(id, { x, y: depth * ROW });
-      return x;
-    };
-    arr.filter((t) => !(t.req || []).some((r) => ids.has(r))).forEach((t) => walk(t.id, 0));
-    arr.forEach((t) => { if (!pos.get(t.id)) walk(t.id, 0); });
-    const w = Math.max(cursor, COL);
-    const h = Math.max(0, ...[...pos.values()].filter(Boolean).map((v) => v.y)) + NH;
-    blocks.push({ tr, arr, ids, pos, x0: bx, w, h: h + 40 });
-    maxH = Math.max(maxH, h + 40);
-    bx += w + 80;
-  });
-
-  let edgesSvg = "", nodesHtml = "";
-  const TOP = 46;                        // 顶部留给商人标题
-  blocks.forEach((b) => {
-    nodesHtml += `<div class="ttc-band" data-y="${TOP + b.x0 * 0}" data-x="${b.x0}"
-      style="left:${b.x0}px;top:8px;width:${b.w}px" title="点击聚焦这个商人">${esc(S.traders[b.tr] || "?")}
-      <i>${b.arr.length} 个 · 已完成 ${b.arr.filter((t) => S.done.has(t.id)).length}</i></div>`;
-    b.arr.forEach((t) => {
-      const p = b.pos.get(t.id);
-      if (!p) return;
-      const st = S.done.has(t.id) ? "done" : S.active.has(t.id) ? "on" : "";
-      const here = cur ? taskPts(t, cur).length : 0;
-      const mapTag = here ? `<b>${here}</b>` : (cur && onMap(t, cur) ? '<b class="np">·</b>' : "");
-      const L = b.x0 + p.x, T = TOP + p.y;
-      nodesHtml += `<div class="ttc-node ${st}" data-id="${t.id}" title="${esc(t.n)} · Lv.${t.lv}"
-        style="left:${L}px;top:${T}px">${esc(t.n.length > 14 ? t.n.slice(0, 14) + "…" : t.n)}${mapTag}</div>`;
-      (ch.get(t.id) || []).forEach((c) => {
-        if (!b.ids.has(c)) return;
-        const cp = b.pos.get(c);
-        if (!cp) return;
-        const x1 = L + NW / 2, y1 = T + NH;
-        const x2 = b.x0 + cp.x + NW / 2, y2 = TOP + cp.y;
-        const midY = (y1 + y2) / 2;
-        const cls = S.done.has(t.id) && S.done.has(c) ? "done" : "";
-        edgesSvg += `<path class="${cls}" marker-end="url(#ttc-arrow)" d="M${x1} ${y1} C${x1} ${midY} ${x2} ${midY} ${x2} ${y2}"/>`;
-      });
-    });
-  });
-
-  const W = Math.max(bx, 800), H = TOP + maxH + 40;
-  return '<div class="ttc-toolbar">'
-    + '<span class="ttc-hint">滚轮缩放 · 拖动平移 · 点节点看详情 · 点商人名聚焦</span>'
-    + '<button data-zoom="-">−</button><button data-zoom="+">＋</button>'
-    + '<button data-zoom="reset">适应</button><span class="ttc-zoom">100%</span></div>'
-    + '<div class="ttc-viewport" id="ttc-vp"><div class="ttc-world" id="ttc-world">'
-    + `<div class="ttc-canvas" style="width:${W}px;height:${H}px">`
-    + `<svg class="ttc-lines" width="${W}" height="${H}">`
-    + `<defs><marker id="ttc-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">`
-    + `<path d="M0 0 L8 4 L0 8 z" fill="rgba(200,170,100,.55)"/></marker></defs>`
-    + edgesSvg + "</svg>" + nodesHtml + "</div></div></div>";
-}
-
-function bindTaskTree(body) {
-  const vp = body.querySelector("#ttc-vp");
-  const world = body.querySelector("#ttc-world");
-  if (vp && world) {
-    let scale = 1, ox = 0, oy = 0, drag = null;
-    const zoomLbl = body.querySelector(".ttc-zoom");
-    const apply = () => {
-      world.style.transform = `translate(${ox}px,${oy}px) scale(${scale})`;
-      if (zoomLbl) zoomLbl.textContent = Math.round(scale * 100) + "%";
-      // 缩得太小就别显示文字了，糊成一片反而看不出结构
-      world.classList.toggle("lod", scale < 0.62);
-    };
-    // 默认 100% 保证可读，直接停在第一个商人那一段
-    (function initView() {
-      scale = 1; ox = 12; oy = 10;
-      apply();
-    })();
-    vp.onwheel = (e) => {
-      e.preventDefault();
-      const rect = vp.getBoundingClientRect();
-      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-      const ns = Math.min(1.6, Math.max(0.25, scale * (e.deltaY > 0 ? 0.9 : 1.1)));
-      ox = mx - (mx - ox) * (ns / scale);
-      oy = my - (my - oy) * (ns / scale);
-      scale = ns; apply();
-    };
-    vp.onmousedown = (e) => {
-      if (e.target.closest(".ttc-node")) return;
-      drag = { x: e.clientX, y: e.clientY, ox, oy };
-      vp.classList.add("dragging");
-    };
-    window.addEventListener("mousemove", (e) => {
-      if (!drag) return;
-      ox = drag.ox + (e.clientX - drag.x);
-      oy = drag.oy + (e.clientY - drag.y);
-      apply();
-    });
-    window.addEventListener("mouseup", () => {
-      drag = null;
-      if (vp) vp.classList.remove("dragging");
-    });
-    body.querySelectorAll(".ttc-band").forEach((band) => {
-      band.onclick = () => {
-        const x = +band.dataset.x || 0;
-        ox = 14 - x * scale;      // 商人是横向并排的，聚焦它的区块
-        oy = 10;
-        apply();
-      };
-    });
-    body.querySelectorAll("[data-zoom]").forEach((b) => {
-      b.onclick = () => {
-        const z = b.dataset.zoom;
-        if (z === "reset") { scale = 1; ox = 0; oy = 0; }
-        else {
-          const ns = Math.min(1.6, Math.max(0.25, scale * (z === "+" ? 1.15 : 0.87)));
-          const rect = vp.getBoundingClientRect();
-          const mx = rect.width / 2, my = rect.height / 2;
-          ox = mx - (mx - ox) * (ns / scale);
-          oy = my - (my - oy) * (ns / scale);
-          scale = ns;
-        }
-        apply();
-      };
-    });
-  }
-  body.querySelectorAll(".ttc-node").forEach((n) => {
-    n.onclick = () => showTaskDetail(n.dataset.id);
-  });
-}
-
-/* 从任务页跳到地图并定位（先切视图，等地图可见后 focusTask 再弹详情） */
-function goTaskFromTasks(id) {
-  setView("map");
-  setTimeout(async () => {
-    try { await focusTask(id); } finally { openDetail(id); }
-  }, 120);
-}
-
 /* ---------------- 任务页（局外） ---------------- */
 function renderTasksView() {
   const body = document.getElementById("tv-body");
@@ -946,53 +778,41 @@ function renderTasksView() {
   const nActive = S.tasks.filter((t) => S.active.has(t.id) && !S.done.has(t.id)).length;
   if (st) st.innerHTML = `完成 <b>${nDone}</b>/${total} · Kappa <b>${kDone}</b>/${kTotal} · 进行中 <b>${nActive}</b> · 当前筛选 ${list.length} 条`;
 
-  const cardHtml = (t) => {
-    const here = cur ? taskPts(t, cur).length : 0;
-    const objs = (t.obj || []).filter((o) => o.d).slice(0, 2)
-      .map((o) => `<div>· ${esc(o.d)}</div>`).join("");
-    return `<div class="tv-card on" data-id="${t.id}">
-      <div class="tv-head"><span class="tv-name">${esc(t.n)}</span>${t.k ? '<span class="tv-k">KAPPA</span>' : ""}</div>
-      <div class="tv-meta">${esc(S.traders[t.tr] || "?")} · Lv.${t.lv}${here ? ` · <em>本图 ${here} 个点位</em>`
-        : (cur && onMap(t, cur) ? ' · <em class="nopts">本图 · 无坐标点位</em>' : "")}</div>
-      ${objs ? `<div class="tv-objs">${objs}</div>` : ""}
-      <div class="tv-acts">
-        <button class="pri" data-act="focus" data-id="${t.id}">定位</button>
-        <button data-act="done" data-id="${t.id}">标记完成</button>
-      </div>
-    </div>`;
+  // 按 tarkov.dev 的表格排布：任务 / 所需任务 / 最低等级 / 声望奖励 / 终局
+  const reqCell = (t) => {
+    const ids = (t.req || []).slice(0, 2);
+    if (!ids.length) return "";
+    const parts = ids.map((id) => {
+      const q = S.taskById.get(id);
+      if (!q) return "";
+      const st = S.done.has(id) ? "已完成" : S.active.has(id) ? "进行中" : "";
+      return `<span class="rq${S.done.has(id) ? " ok" : S.active.has(id) ? " on" : ""}">${esc(q.n)}${st ? `<i>${st}</i>` : ""}</span>`;
+    }).join("");
+    const more = (t.req || []).length > 2 ? `<span class="rq-more">+${(t.req || []).length - 2}</span>` : "";
+    return parts + more;
   };
-
-  const rowHtml = (t) => {
-    const here = cur ? taskPts(t, cur).length : 0;
-    return `<div class="tv-row${S.done.has(t.id) ? " done" : ""}" data-id="${t.id}">
-      <input type="checkbox" ${S.done.has(t.id) ? "checked" : ""} data-id="${t.id}">
-      <span class="n">${esc(t.n)}${t.k ? ' <span class="tv-k">KAPPA</span>' : ""}</span>
-      <span class="tag">${esc(S.traders[t.tr] || "")}</span>
-      <span class="m">Lv.${t.lv}${here ? " · 本图" + here : (cur && onMap(t, cur) ? " · 本图无坐标" : "")}</span>
-    </div>`;
+  const standCell = (t) => {
+    const s = (t.rw && t.rw.standing) || [];
+    if (!s.length) return "";
+    return `<span class="stc"><img src="./traders/${t.tr}.webp" alt=""><b>+${s[0].v}</b></span>`;
   };
+  const rowHtml = (t) => `<tr data-id="${t.id}" class="${S.done.has(t.id) ? "done" : ""}${S.active.has(t.id) ? " live" : ""}">
+      <td class="c-task"><img class="tport" src="./traders/${t.tr}.webp" alt=""><span class="tn">${esc(t.n)}</span>${t.k ? '<span class="kbadge">KAPPA</span>' : ""}</td>
+      <td class="c-req">${reqCell(t)}</td>
+      <td class="c-lv">${t.lv || ""}</td>
+      <td class="c-st">${standCell(t)}</td>
+      <td class="c-k">${t.k ? "◆" : ""}</td>
+    </tr>`;
 
-  if (S.tvTree) {
-    body.innerHTML = taskTreeHtml(list, cur);
-    bindTaskTree(body);
-    return;
-  }
-
-  let html = "";
-  if (active.length) {
-    html += `<div class="tv-group-h"><b>进行中</b>${active.length} 个</div>
-      <div class="tv-grid">${active.map(cardHtml).join("")}</div>`;
-  }
-  if (todo.length) {
-    html += `<div class="tv-group-h"><b>未完成</b>${todo.length} 个</div>
-      ${todo.map(rowHtml).join("")}`;
-  }
-  if (done.length) {
-    html += `<div class="tv-group-h tv-clickable" id="tv-done-toggle"><b>已完成</b>${done.length} 个<span class="tv-toggle">${S.tvShowDone ? "收起 ▴" : "展开 ▾"}</span></div>
-      ${S.tvShowDone ? done.map(rowHtml).join("") : ""}`;
-  }
-  if (!html) html = '<div class="tv-empty">没有符合条件的任务</div>';
-  body.innerHTML = html;
+  let rows = "";
+  if (active.length) rows += `<tr class="grp"><td colspan="5">进行中 · ${active.length}</td></tr>` + active.map(rowHtml).join("");
+  if (todo.length) rows += `<tr class="grp"><td colspan="5">未完成 · ${todo.length}</td></tr>` + todo.map(rowHtml).join("");
+  if (done.length) rows += `<tr class="grp tv-clickable" id="tv-done-toggle"><td colspan="5">已完成 · ${done.length}<span class="tv-toggle">${S.tvShowDone ? "收起 ▴" : "展开 ▾"}</span></td></tr>`
+    + (S.tvShowDone ? done.map(rowHtml).join("") : "");
+  body.innerHTML = `<table class="tv-table">
+      <thead><tr><th class="c-task">任务</th><th class="c-req">所需任务</th><th class="c-lv">最低等级</th><th class="c-st">声望奖励</th><th class="c-k">终局游戏</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5" class="tv-empty">没有符合条件的任务</td></tr>'}</tbody>
+    </table>`;
 
   // 交互
   // 跳任务：先开详情＋切回地图视图，等地图真正可见后再定位（focusTask 里可能要先 openMap 换图）
@@ -1015,20 +835,8 @@ function renderTasksView() {
       if (b.dataset.act === "done") toggleTask(id, true);
     };
   });
-  body.querySelectorAll(".tv-card").forEach((c) => {
-    c.onclick = () => showTaskDetail(c.dataset.id);
-  });
-  body.querySelectorAll('.tv-row input[type=checkbox]').forEach((cb) => {
-    cb.onclick = (e) => {
-      e.stopPropagation();
-      toggleTask(cb.dataset.id, cb.checked);
-    };
-  });
-  body.querySelectorAll(".tv-row").forEach((r) => {
-    r.onclick = (e) => {
-      if (e.target.tagName === "INPUT") return;
-      showTaskDetail(r.dataset.id);
-    };
+  body.querySelectorAll("tr[data-id]").forEach((r) => {
+    r.onclick = () => showTaskDetail(r.dataset.id);
   });
   const doneToggle = document.getElementById("tv-done-toggle");
   if (doneToggle) doneToggle.onclick = () => {
@@ -1350,17 +1158,28 @@ function taskDetailHtml(id) {
       <span>${esc(it.n)}</span><span class="c">×${money(it.c)}</span>
     </div>`).join("");
 
+  const traderLL = (t.unl && t.unl.trader && t.unl.trader[0]) ? `${t.unl.trader[0].n} LL${t.unl.trader[0].ll}` : "";
+  const mapTxt = anyMap ? "任意地图" : (maps.length ? maps.join("、") : "无");
+  const objRows = objs.map((o) => `
+    <div class="dt-obj">
+      <div class="dt-obj-h">${esc(o.d)}${o.c ? ` <i>0/${o.c}</i>` : ""}${o.opt ? ' <span class="opt">可选</span>' : ""}</div>
+      ${(o.it || []).length ? `<div class="dt-obj-items">${o.it.map((x) =>
+        `<span class="itm">${x.i ? `<img src="./${esc(x.i)}" alt="">` : ""}<i>${esc(x.n)}</i></span>`).join("")}</div>` : ""}
+    </div>`).join("");
+
   return `
     <button class="close" data-act="close">×</button>
-    <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
-    <div class="meta">
-      ${esc(S.traders[t.tr] || "?")} · 需求等级 ${t.lv}${t.lk ? " · 需 Lightkeeper" : ""}<br>
-      ${anyMap ? "地图：任意地图（不限定）" : maps.length ? "地图：" + maps.map(esc).join("、") : "无地图归属"}${
-        taskPts(t).length ? ` · ${here ? `本图 ${here} / 共 ${taskPts(t).length}` : "共 " + taskPts(t).length} 个点位` : ""}
+    <div class="dt-head">
+      <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
+      ${t.wiki ? `<a class="dt-wiki" href="${esc(t.wiki)}" target="_blank" rel="noreferrer">Wiki</a>` : ""}
+    </div>
+    <div class="dt-cards">
+      <div><label>最低 PMC 等级</label><b>${t.lv || "—"}</b></div>
+      <div><label>商人等级</label><b>${traderLL ? esc(traderLL) : "—"}</b></div>
+      <div><label>地图</label><b>${esc(mapTxt)}${taskPts(t).length ? `<i>${here ? `${here}/${taskPts(t).length}` : taskPts(t).length} 个点位</i>` : ""}</b></div>
     </div>
     ${t.d ? `<div class="desc">${esc(t.d)}</div>` : ""}
-    ${objs.length ? `<div class="sec">这个任务要做什么</div>${objs.map((o) =>
-        `<div class="obj${o.opt ? " opt" : ""}">· ${esc(o.d)}${o.c ? ` <span style="color:var(--gold)">×${o.c}</span>` : ""}${o.opt ? "（可选）" : ""}</div>`).join("")}` : ""}
+    ${objs.length ? `<div class="sec">目标</div>${objRows}` : ""}
     <div class="sec">奖励</div>
     ${t.exp ? `<div class="rw-line">经验 <b>+${t.exp.toLocaleString()}</b></div>` : ""}
     ${rwRows}
@@ -1436,9 +1255,9 @@ function showTaskDetail(id) {
   box.innerHTML = taskDetailHtml(id);
   box.classList.remove("hidden");
   bindDetailActions(box, id);
-  const card = document.querySelector(`.tv-card[data-id="${id}"]`);
-  document.querySelectorAll(".tv-card.sel").forEach((c) => c.classList.remove("sel"));
-  if (card) card.classList.add("sel");
+  const row = document.querySelector(`tr[data-id="${id}"]`);
+  document.querySelectorAll("tr.sel").forEach((r) => r.classList.remove("sel"));
+  if (row) row.classList.add("sel");
 }
 
 /* ---------------- 任务详情 / 定位 ---------------- */
@@ -1535,21 +1354,6 @@ function bindUI() {
     tvOnly.onclick = () => {
       S.tvOnlyMap = !S.tvOnlyMap;
       tvOnly.classList.toggle("on", S.tvOnlyMap);
-      renderTasksView();
-    };
-  }
-  // 任务树 / 列表切换
-  const tvTree = document.getElementById("tv-tree");
-  if (tvTree) {
-    const sync = () => {
-      tvTree.classList.toggle("on", S.tvTree);
-      tvTree.textContent = S.tvTree ? "列表视图" : "任务树";
-    };
-    sync();
-    tvTree.onclick = () => {
-      S.tvTree = !S.tvTree;
-      localStorage.setItem("atlas_tv_tree", S.tvTree ? "1" : "0");
-      sync();
       renderTasksView();
     };
   }

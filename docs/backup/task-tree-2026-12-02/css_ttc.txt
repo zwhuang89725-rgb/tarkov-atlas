@@ -1,0 +1,60 @@
+.ttc-toolbar{display:flex;align-items:center;gap:6px;padding:4px 2px 8px;position:sticky;top:0;z-index:6}
+.ttc-hint{font-size:11px;color:var(--dim-2);margin-right:auto}
+.ttc-toolbar button{width:26px;height:24px;border-radius:6px;background:rgba(255,255,255,.06);
+  border:1px solid var(--glass-line);color:var(--dim);cursor:pointer;font-size:12px;line-height:1}
+.ttc-toolbar button:last-child{width:auto;padding:0 8px;font-size:11px}
+.ttc-toolbar button:hover{color:var(--gold);border-color:rgba(200,170,100,.5)}
+.ttc-viewport{position:relative;height:calc(100vh - 250px);overflow:hidden;cursor:grab;
+  background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.03),rgba(0,0,0,.25));
+  border:1px solid var(--glass-line);border-radius:10px}
+.ttc-viewport.dragging{cursor:grabbing}
+.ttc-world{position:absolute;left:0;top:0;transform-origin:0 0}
+.ttc-canvas{position:relative}
+.ttc-lines{position:absolute;left:0;top:0}
+.ttc-lines path{fill:none;stroke:rgba(200,170,100,.5);stroke-width:1.8}
+.ttc-lines path.done{stroke:rgba(120,132,144,.22)}
+.ttc-node{position:absolute;width:172px;height:24px;line-height:22px;padding:0 6px;box-sizing:border-box;
+  font-size:12px;border-radius:5px;background:rgba(38,44,52,.94);border:1px solid rgba(255,255,255,.15);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:#dfe6ee}
+.ttc-node:hover{border-color:var(--gold);z-index:3}
+.ttc-node.on{border-color:var(--gold);color:var(--gold);box-shadow:0 0 9px rgba(200,170,100,.35)}
+.ttc-node.done{opacity:.42}
+.ttc-node b{float:right;font-size:9px;color:#4ec9e0;font-weight:400}
+.ttc-node b.np{color:#8a94a0}
+.ttc-band{position:absolute;left:10px;font-size:12px;color:var(--gold);font-weight:600;white-space:nowrap}
+.ttc-band i{font-style:normal;font-size:10px;color:var(--dim-2);margin-left:6px;font-weight:400}
+/* 低倍率只看结构，不显示糊成一片的文字 */
+.ttc-world.lod .ttc-node{font-size:0;color:transparent;background:rgba(90,102,116,.55);border-color:transparent}
+.ttc-world.lod .ttc-node.on{background:rgba(200,170,100,.75)}
+.ttc-world.lod .ttc-node.done{background:rgba(70,78,88,.35)}
+.ttc-world.lod .ttc-node b{display:none}
+.ttc-zoom{font-size:11px;color:var(--dim-2);min-width:34px;text-align:right}
+
+/* ---- 视觉增强（Gamma）面板 ---- */
+#gamma-pop{position:fixed;right:64px;top:58px;width:300px;padding:12px 14px;z-index:1200}
+.g-presets{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:6px 0 10px}
+.g-pre{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:6px;
+  background:rgba(255,255,255,.05);border:1px solid var(--glass-line);color:var(--txt);font-size:11.5px;cursor:pointer}
+.g-pre:hover{border-color:rgba(200,170,100,.5)}
+.g-pre.on{background:rgba(200,170,100,.18);border-color:var(--gold);color:var(--gold)}
+.g-pre i{font-style:normal;font-size:9.5px;color:var(--dim-2)}
+.g-sliders{display:flex;flex-direction:column;gap:7px}
+.g-sliders label{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+.g-sliders label span{width:26px;flex:0 0 26px}
+.g-sliders input[type=range]{flex:1;accent-color:#c8aa64}
+.g-sliders i{font-style:normal;width:32px;text-align:right;font-variant-numeric:tabular-nums;color:var(--gold);font-size:11px}
+.g-acts{display:flex;gap:6px;margin-top:10px}
+.gamma-hint{font-size:10.5px;color:var(--dim-2);margin-top:9px;line-height:1.55}
+
+/* ---- 任务页：商人头像条 ---- */
+.tv-traders{display:flex;gap:6px;padding:8px 2px 6px;overflow-x:auto;flex:0 0 auto}
+.tv-traders::-webkit-scrollbar{height:5px}
+.td{display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 4px 2px;border-radius:8px;
+  background:rgba(255,255,255,.04);border:1px solid transparent;cursor:pointer;flex:0 0 auto;min-width:52px}
+.td img{width:40px;height:40px;border-radius:6px;object-fit:cover;display:block;background:rgba(255,255,255,.05)}
+.td i{font-style:normal;font-size:10px;color:var(--dim);max-width:54px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td:hover{border-color:rgba(200,170,100,.45)}
+.td.on{border-color:var(--gold);background:rgba(200,170,100,.16)}
+.td.on i{color:var(--gold)}
+.td-ph{width:40px;height:40px;display:grid;place-items:center;border-radius:6px;
+  background:rgba(255,255,255,.06);font-size:14px;color:var(--gold);border:1px solid var(--glass-line)}

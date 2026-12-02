@@ -487,86 +487,6 @@ body[data-view="tasks"] #map{visibility:hidden}
 .lm.alias span{color:#9fe3cd;font-size:10.5px;opacity:.9;font-style:italic}
 .lm.alias.major span{color:#b7f0dd;font-size:11.5px;font-style:italic}
 
-/* ---- 任务树 ---- */
-.tv-tree{display:flex;flex-direction:column;gap:10px;padding:2px 0 30px}
-.tt-group{border:1px solid var(--glass-line);border-radius:9px;overflow:hidden;background:rgba(255,255,255,.015)}
-.tt-gh{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;background:rgba(255,255,255,.045);font-size:12px}
-.tt-gh:hover{background:rgba(255,255,255,.085)}
-.tt-gh b{color:var(--gold);font-weight:600}
-.tt-caret{width:10px;color:var(--dim)}
-.tt-gn{color:var(--dim-2);font-size:11px}
-.tt-ga{margin-left:auto;font-size:11px;color:var(--gold)}
-.tt-rows{padding:4px 0 6px}
-
-.tt-row{display:flex;align-items:center;gap:6px;position:relative;cursor:pointer;
-  padding:3px 10px 3px calc(10px + var(--d) * 16px);border-radius:4px}
-.tt-row:hover{background:rgba(255,255,255,.055)}
-/* 层级竖线：每一级一条，横线连到当前节点 */
-.tt-row::before{content:"";position:absolute;left:0;top:0;bottom:0;pointer-events:none;
-  width:calc(10px + var(--d) * 16px);
-  background-image:repeating-linear-gradient(90deg,transparent 0 15px,rgba(255,255,255,.22) 15px 16px)}
-.tt-row::after{content:"";position:absolute;top:50%;height:1px;width:8px;background:rgba(255,255,255,.34);
-  left:calc(10px + var(--d) * 16px - 8px)}
-
-.tt-car{width:10px;flex:0 0 10px;font-size:9px;color:var(--dim-2);cursor:pointer;text-align:center;
-  position:relative;z-index:1}
-.tt-car:hover{color:var(--gold)}
-.tt-car.leaf{cursor:default}
-.tt-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;border:1px solid var(--dim-2)}
-.tt-row.on .tt-dot{background:var(--gold);border-color:var(--gold);box-shadow:0 0 6px rgba(200,170,100,.6)}
-.tt-row.done .tt-dot{background:#5a636c;border-color:#5a636c}
-.tt-n{flex:0 1 auto;max-width:56%;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tt-row.done .tt-n{color:var(--dim-2)}
-.tt-row.on .tt-n{color:var(--gold)}
-.tt-sub{width:34px;flex:0 0 34px;text-align:left;font-size:10px;color:var(--dim-2);font-variant-numeric:tabular-nums}
-.tt-map{width:66px;flex:0 0 66px;text-align:left;font-size:10px;color:#4ec9e0}
-.tt-map .nopts{color:#8a94a0;font-style:normal}
-.tt-lv{width:44px;flex:0 0 44px;margin-left:auto;text-align:right;font-size:10.5px;color:var(--dim-2);font-variant-numeric:tabular-nums}
-.tt-focus{width:18px;height:18px;flex:0 0 18px;border-radius:5px;background:rgba(255,255,255,.06);
-  border:1px solid var(--glass-line);color:var(--dim);cursor:pointer;font-size:11px;line-height:1;
-  display:grid;place-items:center}
-.tt-focus:hover{color:var(--gold);border-color:rgba(200,170,100,.5)}
-
-/* 详情里的前置/后续任务列表状态 */
-.req-list li.ok{color:var(--dim-2)}
-.req-list li.ok::after{content:" ✓";color:#5fbf6a}
-.req-list li.on{color:var(--gold)}
-.req-list li.on::after{content:" ●";color:var(--gold);font-size:9px;vertical-align:middle}
-.rw-line.src{font-size:10.5px;opacity:.45}
-
-/* ---- 任务树（图形节点图） ---- */
-.ttc-toolbar{display:flex;align-items:center;gap:6px;padding:4px 2px 8px;position:sticky;top:0;z-index:6}
-.ttc-hint{font-size:11px;color:var(--dim-2);margin-right:auto}
-.ttc-toolbar button{width:26px;height:24px;border-radius:6px;background:rgba(255,255,255,.06);
-  border:1px solid var(--glass-line);color:var(--dim);cursor:pointer;font-size:12px;line-height:1}
-.ttc-toolbar button:last-child{width:auto;padding:0 8px;font-size:11px}
-.ttc-toolbar button:hover{color:var(--gold);border-color:rgba(200,170,100,.5)}
-.ttc-viewport{position:relative;height:calc(100vh - 250px);overflow:hidden;cursor:grab;
-  background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.03),rgba(0,0,0,.25));
-  border:1px solid var(--glass-line);border-radius:10px}
-.ttc-viewport.dragging{cursor:grabbing}
-.ttc-world{position:absolute;left:0;top:0;transform-origin:0 0}
-.ttc-canvas{position:relative}
-.ttc-lines{position:absolute;left:0;top:0}
-.ttc-lines path{fill:none;stroke:rgba(200,170,100,.5);stroke-width:1.8}
-.ttc-lines path.done{stroke:rgba(120,132,144,.22)}
-.ttc-node{position:absolute;width:172px;height:24px;line-height:22px;padding:0 6px;box-sizing:border-box;
-  font-size:12px;border-radius:5px;background:rgba(38,44,52,.94);border:1px solid rgba(255,255,255,.15);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:#dfe6ee}
-.ttc-node:hover{border-color:var(--gold);z-index:3}
-.ttc-node.on{border-color:var(--gold);color:var(--gold);box-shadow:0 0 9px rgba(200,170,100,.35)}
-.ttc-node.done{opacity:.42}
-.ttc-node b{float:right;font-size:9px;color:#4ec9e0;font-weight:400}
-.ttc-node b.np{color:#8a94a0}
-.ttc-band{position:absolute;left:10px;font-size:12px;color:var(--gold);font-weight:600;white-space:nowrap}
-.ttc-band i{font-style:normal;font-size:10px;color:var(--dim-2);margin-left:6px;font-weight:400}
-/* 低倍率只看结构，不显示糊成一片的文字 */
-.ttc-world.lod .ttc-node{font-size:0;color:transparent;background:rgba(90,102,116,.55);border-color:transparent}
-.ttc-world.lod .ttc-node.on{background:rgba(200,170,100,.75)}
-.ttc-world.lod .ttc-node.done{background:rgba(70,78,88,.35)}
-.ttc-world.lod .ttc-node b{display:none}
-.ttc-zoom{font-size:11px;color:var(--dim-2);min-width:34px;text-align:right}
-
 /* ---- 视觉增强（Gamma）面板 ---- */
 #gamma-pop{position:fixed;right:64px;top:58px;width:300px;padding:12px 14px;z-index:1200}
 .g-presets{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:6px 0 10px}
@@ -595,3 +515,54 @@ body[data-view="tasks"] #map{visibility:hidden}
 .td.on i{color:var(--gold)}
 .td-ph{width:40px;height:40px;display:grid;place-items:center;border-radius:6px;
   background:rgba(255,255,255,.06);font-size:14px;color:var(--gold);border:1px solid var(--glass-line)}
+
+/* ---- 任务表格（按 tarkov.dev 排布） ---- */
+.tv-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.tv-table thead th{position:sticky;top:0;z-index:2;background:#171d22;color:var(--dim);
+  font-weight:500;font-size:11.5px;text-align:left;padding:9px 10px;border-bottom:1px solid var(--glass-line)}
+.tv-table th.c-lv,.tv-table td.c-lv{width:92px;text-align:center}
+.tv-table th.c-st,.tv-table td.c-st{width:96px}
+.tv-table th.c-k,.tv-table td.c-k{width:80px;text-align:center}
+.tv-table td{padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:middle}
+.tv-table tr[data-id]{cursor:pointer}
+.tv-table tr[data-id]:hover{background:rgba(255,255,255,.045)}
+.tv-table tr[data-id].sel{background:rgba(200,170,100,.12)}
+.tv-table tr[data-id].live td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
+.tv-table tr[data-id].done .tn{color:var(--dim-2)}
+.tv-table tr.grp td{background:rgba(255,255,255,.03);color:var(--dim);font-size:11.5px;padding:6px 10px}
+.tv-table .c-task{display:flex;align-items:center;gap:9px}
+.tv-table .tport{width:34px;height:34px;border-radius:5px;object-fit:cover;flex:0 0 34px;background:rgba(255,255,255,.05)}
+.tv-table .tn{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv-table .c-lv{color:var(--dim);font-variant-numeric:tabular-nums}
+.tv-table .c-k{color:var(--gold)}
+.rq{display:inline-block;margin-right:8px;color:var(--dim)}
+.rq i{font-style:normal;color:var(--dim-2);font-size:11px;margin-left:5px}
+.rq.ok{color:var(--dim-2)}
+.rq.on{color:var(--gold)}
+.rq.on i{color:var(--gold)}
+.rq-more{color:var(--dim-2);font-size:11px}
+.stc{display:inline-flex;align-items:center;gap:6px}
+.stc img{width:30px;height:30px;border-radius:4px;object-fit:cover;background:rgba(255,255,255,.05)}
+.stc b{color:var(--green);font-weight:500;font-size:11.5px}
+.tv-empty{padding:26px;text-align:center;color:var(--dim-2)}
+
+/* ---- 任务详情（按 tarkov.dev 排布） ---- */
+.dt-head{display:flex;align-items:center;gap:10px}
+.dt-head h3{margin:0;flex:1}
+.dt-wiki{font-size:11.5px;color:var(--cyan);text-decoration:none;border:1px solid rgba(78,201,224,.22);
+  border-radius:5px;padding:2px 8px;flex:0 0 auto;opacity:.85}
+.dt-wiki:hover{background:rgba(78,201,224,.12)}
+.dt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
+.dt-cards>div{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.07);border-radius:6px;padding:8px 10px}
+.dt-cards label{display:block;font-size:10.5px;color:var(--dim-2);margin-bottom:3px}
+.dt-cards b{font-size:12.5px;color:var(--txt);font-weight:500}
+.dt-cards b i{font-style:normal;font-size:10.5px;color:var(--cyan);margin-left:6px}
+.dt-obj{border-top:1px solid rgba(255,255,255,.09);padding:11px 0}
+.dt-obj-h{font-size:12.5px;color:var(--txt);line-height:1.5}
+.dt-obj-h i{font-style:normal;color:var(--gold);font-size:11px;margin-left:4px}
+.dt-obj-h .opt{font-size:10px;color:var(--dim-2);border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:0 5px;margin-left:8px;opacity:.8}
+.dt-obj-items{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px}
+.dt-obj-items .itm{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.35);
+  border:1px solid var(--glass-line);border-radius:6px;padding:5px 9px 5px 5px}
+.dt-obj-items .itm img{width:44px;height:44px;object-fit:contain;border-radius:4px;background:rgba(255,255,255,.04)}
+.dt-obj-items .itm i{font-style:normal;font-size:11px;color:var(--dim)}

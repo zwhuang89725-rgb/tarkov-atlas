@@ -209,22 +209,26 @@ def main():
                 or items_en.get(iid + " Name")
                 or "容器")
 
+    _ICON_CACHE = {}
     def item_icon(iid):
-        """下载物品小图标到 web/items/<id>.webp，返回相对路径。"""
+        """下载物品小图标到 web/items/<id>.webp，返回相对路径。
+        目标物品会反复引用同一批 id，必须缓存，否则任务编译阶段会变成几百次下载。"""
+        if iid in _ICON_CACHE:
+            return _ICON_CACHE[iid]
         it = items_db.get(iid) or {}
         link = it.get("iconLink")
         if not link:
+            _ICON_CACHE[iid] = None
             return None
         rel = "items/" + iid + ".webp"
         dst = os.path.join(WEB, rel.replace("/", os.sep))
+        # 编译阶段只查本地，不在循环里下载（几百个目标物品会把 build 拖死）；
+        # 缺的图标由 ensure_obj_icons() 在最后统一补
         if os.path.exists(dst) and os.path.getsize(dst) > 100:
+            _ICON_CACHE[iid] = rel
             return rel
-        try:
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            open(dst, "wb").write(fetch_bytes(link))
-            return rel
-        except Exception:
-            return None
+        _ICON_CACHE[iid] = None
+        return None
 
     # ---------- 任务奖励 ----------
     def rw_items(rs):
@@ -461,9 +465,12 @@ def main():
                      "d": (tasks_zh.get(o.get("description") or "")
                            or tasks_zh.get(o.get("id", "") + " description") or "")[:200],
                      "c": o.get("count"),
+                     # 目标涉及的物品（tarkov.dev 的 objectives[].items 是物品 id 数组）
+                     "it": [{"n": item_cn(x), "i": item_icon(x)} for x in (o.get("items") or [])][:6],
                      "opt": bool(o.get("optional"))}
                     for o in (t.get("objectives") or [])],
             "z": zones,
+            "wiki": t.get("wikiLink") or "",
             # neededKeys 是 [{map: 地图id, keys: [物品id]}]，直接塞给前端只会显示 [object Object]
             "keys": [{"map": map_cn(k.get("map")) or "",
                       "keys": [item_cn(x) for x in (k.get("keys") or [])]}
@@ -567,6 +574,38 @@ def main():
                 miss.append(tid)
         print(f"   商人头像 {len(ids) - len(miss)}/{len(ids)}")
     ensure_trader_icons()
+
+    # 目标物品图标：编译阶段只查本地，这里统一补齐（带"已存在"判断，二次 build 很快）
+    def ensure_obj_icons():
+        want = set()
+        # 直接从原始任务数据收集物品 id，避免依赖已编译字段
+        for tid, t in tasks.items():
+            for o in (t.get("objectives") or []):
+                for x in (o.get("items") or []):
+                    if x in items_db:
+                        want.add(x)
+        got = 0
+        todo = 0
+        for iid in sorted(want):
+            fp = os.path.join(WEB, "items", iid + ".webp")
+            if os.path.exists(fp) and os.path.getsize(fp) > 100:
+                got += 1
+                continue
+            link = (items_db.get(iid) or {}).get("iconLink")
+            if not link:
+                continue
+            todo += 1
+            if todo % 50 == 0:
+                print(f"      图标补到 {got} 张（第 {todo} 个待下）", flush=True)
+            try:
+                os.makedirs(os.path.dirname(fp), exist_ok=True)
+                with open(fp, "wb") as f:
+                    f.write(fetch_bytes(link))
+                got += 1
+            except Exception:
+                pass
+        print(f"   目标物品图标 {got}/{len(want)}")
+    ensure_obj_icons()
 
     print("[4/4] 写出前端数据")
     def dump(name, obj, compact=True):
