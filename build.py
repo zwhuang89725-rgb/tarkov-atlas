@@ -487,11 +487,14 @@ def main():
                 continue
             seen.add(n)
             items.append({"n": n, "x": round(e["x"], 1), "z": round(e["z"], 1), "r": 2})
-        # 人工地名 18 游戏单位以内的撤离点名让位（同一个门口挂两行字会叠在一起）
-        for it in manual.get(key) or []:
-            items = [x for x in items
-                     if x["n"] != it["n"]
-                     and (x["x"] - it["x"]) ** 2 + (x["z"] - it["z"]) ** 2 > 18 * 18]
+        # 人工地名 18 游戏单位以内的「撤离点名」让位（同一个门口挂两行字会叠在一起）。
+        # 注意：只能删自动项，人工地名之间不能互相删——曾经把灯塔的「度假村」被后来的
+        # 「网球场」（相距 8 单位）挤掉了，图上的主要地名凭空消失
+        mins = list(manual.get(key) or [])
+        items = [x for x in items
+                 if all(x["n"] != m["n"] and (x["x"] - m["x"]) ** 2 + (x["z"] - m["z"]) ** 2 > 18 * 18
+                        for m in mins)]
+        for it in mins:
             seen.add(it["n"])
             row = {"n": it["n"], "x": it["x"], "z": it["z"], "r": it.get("r", 1)}
             if it.get("k"):
