@@ -7,10 +7,10 @@ const os = require("os");
 const { execFile } = require("child_process");
 const { TASK_STATUS, parseTaskEvents } = require("./logparser");
 
-// 关掉 GPU 硬件加速：任务页/详情页反复出现「旧画面残留」（重影、内容叠加），
-// 是 Chromium 合成层在部分显卡驱动下的已知问题；二维地图关掉后基本无损。
-// 需要恢复时把下面这行注释掉即可。
-app.disableHardwareAcceleration();
+// 说明：曾为排查任务页"透明叠层"问题关过硬件加速，后来定位到真因是 CSS 类名冲突
+// （表格行 class="live" 命中了地图浮层的 .live{position:absolute}），已恢复硬件加速。
+// 如再遇到渲染残留可临时打开下面这行。
+// app.disableHardwareAcceleration();
 
 // 新手任务：只在新档（wipe / 转生）时重新接，用来推断"当前档从哪一刻开始"
 const STARTER_TASKS = new Set([

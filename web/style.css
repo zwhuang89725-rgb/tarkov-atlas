@@ -532,7 +532,9 @@ body[data-view="tasks"] #map{display:none !important}
 .tv-table tr[data-id]{cursor:pointer}
 .tv-table tr[data-id]:hover{background:rgba(255,255,255,.045)}
 .tv-table tr[data-id].sel{background:rgba(200,170,100,.12)}
-.tv-table tr[data-id].live td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
+/* 注意：不能叫 .live —— 那是地图「本图进行中」浮层的规则（position:absolute 钉在左上角），
+   表格行用了同名类会全部堆到 (16,74) 叠成一层透明板 */
+.tv-table tr[data-id].tv-live td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 .tv-table tr[data-id].done .tn{color:var(--dim-2)}
 .tv-table tr.grp td{background:rgba(255,255,255,.03);color:var(--dim);font-size:11.5px;padding:6px 10px}
 .tv-table .c-task{display:flex;align-items:center;gap:9px}

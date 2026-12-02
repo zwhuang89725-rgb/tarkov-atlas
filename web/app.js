@@ -796,7 +796,7 @@ function renderTasksView() {
     if (!s.length) return "";
     return `<span class="stc"><img src="./traders/${t.tr}.webp" alt=""><b>+${s[0].v}</b></span>`;
   };
-  const rowHtml = (t) => `<tr data-id="${t.id}" class="${S.done.has(t.id) ? "done" : ""}${S.active.has(t.id) ? " live" : ""}">
+  const rowHtml = (t) => `<tr data-id="${t.id}" class="${S.done.has(t.id) ? "done" : ""}${S.active.has(t.id) ? " tv-live" : ""}">
       <td class="c-task"><img class="tport" src="./traders/${t.tr}.webp" alt=""><span class="tn">${esc(t.n)}</span>${t.k ? '<span class="kbadge">KAPPA</span>' : ""}</td>
       <td class="c-req">${reqCell(t)}</td>
       <td class="c-lv">${t.lv || ""}</td>
