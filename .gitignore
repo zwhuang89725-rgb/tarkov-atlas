@@ -3,6 +3,7 @@ data/
 web/data/
 web/maps/
 web/icons/
+web/traders/
 desktop/renderer/
 
 # ---- 上游源码 clone（只为读坐标数学，211MB）----

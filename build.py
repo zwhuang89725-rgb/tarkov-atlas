@@ -550,6 +550,24 @@ def main():
         print(f"   icons 已有 {len(ICON_FILES) - len(missing)} / 新增 {len(missing)}")
     ensure_icons()
 
+    # 商人头像（任务页顶部的头像条）：tarkov.dev 的 https://assets.tarkov.dev/<traderId>.webp
+    def ensure_trader_icons():
+        dst = os.path.join(WEB, "traders")
+        os.makedirs(dst, exist_ok=True)
+        ids = sorted({t.get("tr") for t in out_tasks if t.get("tr")})
+        miss = []
+        for tid in ids:
+            fp = os.path.join(dst, tid + ".webp")
+            if os.path.exists(fp) and os.path.getsize(fp) > 500:
+                continue
+            try:
+                with open(fp, "wb") as f:
+                    f.write(fetch_bytes("https://assets.tarkov.dev/" + tid + ".webp"))
+            except Exception:
+                miss.append(tid)
+        print(f"   商人头像 {len(ids) - len(miss)}/{len(ids)}")
+    ensure_trader_icons()
+
     print("[4/4] 写出前端数据")
     def dump(name, obj, compact=True):
         p = os.path.join(WEB, "data", name)

@@ -582,3 +582,16 @@ body[data-view="tasks"] #map{visibility:hidden}
 .g-sliders i{font-style:normal;width:32px;text-align:right;font-variant-numeric:tabular-nums;color:var(--gold);font-size:11px}
 .g-acts{display:flex;gap:6px;margin-top:10px}
 .gamma-hint{font-size:10.5px;color:var(--dim-2);margin-top:9px;line-height:1.55}
+
+/* ---- 任务页：商人头像条 ---- */
+.tv-traders{display:flex;gap:6px;padding:8px 2px 6px;overflow-x:auto;flex:0 0 auto}
+.tv-traders::-webkit-scrollbar{height:5px}
+.td{display:flex;flex-direction:column;align-items:center;gap:3px;padding:3px 4px 2px;border-radius:8px;
+  background:rgba(255,255,255,.04);border:1px solid transparent;cursor:pointer;flex:0 0 auto;min-width:52px}
+.td img{width:40px;height:40px;border-radius:6px;object-fit:cover;display:block;background:rgba(255,255,255,.05)}
+.td i{font-style:normal;font-size:10px;color:var(--dim);max-width:54px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td:hover{border-color:rgba(200,170,100,.45)}
+.td.on{border-color:var(--gold);background:rgba(200,170,100,.16)}
+.td.on i{color:var(--gold)}
+.td-ph{width:40px;height:40px;display:grid;place-items:center;border-radius:6px;
+  background:rgba(255,255,255,.06);font-size:14px;color:var(--gold);border:1px solid var(--glass-line)}

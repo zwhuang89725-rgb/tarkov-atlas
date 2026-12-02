@@ -707,6 +707,37 @@ function drawTaskPins() {
   updateCounts();
 }
 
+/* ---------------- 任务页：商人头像条 ---------------- */
+function renderTraderBar() {
+  const box = document.getElementById("tv-traders");
+  if (!box) return;
+  const ids = [...new Set(S.tasks.map((t) => t.tr).filter(Boolean))];
+  ids.sort((a, b) => (S.traders[b] || "").localeCompare(S.traders[a] || "", "zh"));   // 常用商人靠前
+  // 商人显示名：用社区通行的中文简称（英文全名截断后反而认不出）
+  const TRADER_CN = {
+    Prapor: "俄商", Therapist: "医生", Skier: "滑雪", Peacekeeper: "美商",
+    Mechanic: "机械师", Ragman: "布商", Jaeger: "猎人", Fence: "黑商",
+    Lightkeeper: "灯塔", "BTR Driver": "BTR", Ref: "裁判", "竞技场裁判": "竞技场",
+  };
+  const short = (n) => TRADER_CN[n] || (n || "").replace(/ /g, "").slice(0, 6);
+  box.innerHTML = `<button class="td${!S.filter.trader ? " on" : ""}" data-tr="" title="全部商人">
+      <span class="td-ph">全</span><i>全部</i></button>`
+    + ids.map((id) => `<button class="td${S.filter.trader === id ? " on" : ""}" data-tr="${id}"
+        title="${esc(S.traders[id] || "")}">
+        <img src="./traders/${id}.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'td-ph',textContent:'?'}))">
+        <i>${esc(short(S.traders[id]))}</i></button>`).join("");
+  box.querySelectorAll(".td").forEach((b) => {
+    b.onclick = () => {
+      S.filter.trader = b.dataset.tr || "";
+      const sel = document.getElementById("trader");
+      if (sel) sel.value = S.filter.trader;
+      renderTraderBar();
+      renderTasksView();
+      renderTaskList();
+    };
+  });
+}
+
 /* ---------------- 任务树（按前置关系） ---------------- */
 /* 任务之间有 taskRequirements 前置关系（503 个任务里 203 个有前置，链最深 18 级）。
    树模式 = 按商人分组，从「在本组里没有前置」的任务开始逐级缩进，一眼看出下一步该做什么。
@@ -1170,7 +1201,7 @@ function setView(v) {
   if (hz) hz.classList.toggle("hidden", v !== "hideout");
   if (tv) tv.classList.toggle("hidden", v !== "tasks");
   if (v === "hideout") renderHideout();
-  else if (v === "tasks") renderTasksView();
+  else if (v === "tasks") { renderTraderBar(); renderTasksView(); }
   else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
   updateProgress();
   toggleMapPop(false);
@@ -1452,7 +1483,12 @@ function renderLegend() {
 /* ---------------- 绑定 ---------------- */
 function bindUI() {
   document.getElementById("q").oninput = (e) => { S.filter.q = e.target.value; renderTaskList(); };
-  document.getElementById("trader").onchange = (e) => { S.filter.trader = e.target.value; renderTaskList(); };
+  document.getElementById("trader").onchange = (e) => {
+    S.filter.trader = e.target.value;
+    renderTaskList();
+    renderTraderBar();
+    if (S.view === "tasks") renderTasksView();
+  };
   document.querySelectorAll(".chip[data-f]").forEach((b) => {
     b.onclick = () => {
       const k = b.dataset.f;
