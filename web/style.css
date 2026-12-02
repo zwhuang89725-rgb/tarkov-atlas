@@ -482,3 +482,7 @@ body[data-view="tasks"] #map{visibility:hidden}
 .lm.major span{font-size:12.5px;font-weight:600;color:#ffe0a8;opacity:.96;
   transform:translate(-50%,-50%) translateY(-8px);
   text-shadow:0 0 4px #000,0 0 4px #000,0 1px 3px rgba(0,0,0,.95)}
+
+/* 社区俗称：跟官方地名区分（青绿、略小） */
+.lm.alias span{color:#9fe3cd;font-size:10.5px;opacity:.9;font-style:italic}
+.lm.alias.major span{color:#b7f0dd;font-size:11.5px;font-style:italic}

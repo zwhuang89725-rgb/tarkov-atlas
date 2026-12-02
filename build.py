@@ -493,7 +493,10 @@ def main():
                      if x["n"] != it["n"]
                      and (x["x"] - it["x"]) ** 2 + (x["z"] - it["z"]) ** 2 > 18 * 18]
             seen.add(it["n"])
-            items.append({"n": it["n"], "x": it["x"], "z": it["z"], "r": it.get("r", 1)})
+            row = {"n": it["n"], "x": it["x"], "z": it["z"], "r": it.get("r", 1)}
+            if it.get("k"):
+                row["k"] = it["k"]          # 社区俗称，前端用不同样式渲染
+            items.append(row)
         landmarks[key] = items
     dump("landmarks.json", landmarks)
 

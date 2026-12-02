@@ -429,6 +429,15 @@ async function openMap(cfg) {
   if (t) t.classList.add("hidden");
   if (window.__atlasMapReady) { try { window.__atlasMapReady(S.current); } catch (e) {} }
 
+  // Alt+点击：把该点的游戏世界坐标打出来（补地名时用来取坐标，不影响普通点击）
+  map.on("click", (e) => {
+    if (!e.originalEvent || !e.originalEvent.altKey) return;
+    const x = Math.round(e.latlng.lng * 10) / 10, z = Math.round(e.latlng.lat * 10) / 10;
+    const txt = `{ "n": "这里叫什么？", "x": ${x}, "z": ${z}, "k": "俗称" }`;
+    console.log("[地名坐标]", txt);
+    tip(`坐标 x=${x} z=${z}（已输出到控制台）`, 6000);
+  });
+
   map.on("zoomend", () => {
     clearTimeout(openMap._t);
     openMap._t = setTimeout(() => drawAll(), 130);
@@ -599,9 +608,10 @@ function renderLandmarks() {
     const near = placed.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 35).length;
     placed.push(p);
     const dy = near ? -7 + near * 16 : 0;
+    const alias = p.k === "俗称";      // 玩家口头叫法，跟官方地名区分开
     L.marker(ll(p.x, p.z), {
       icon: L.divIcon({
-        className: "lm" + (major ? " major" : ""),
+        className: "lm" + (major ? " major" : "") + (alias ? " alias" : ""),
         html: `<span${dy ? ` style="transform:translate(-50%,-50%) translateY(${dy}px)"` : ""}>${esc(p.n)}</span>`,
         iconSize: null, iconAnchor: [0, 0],
       }),
