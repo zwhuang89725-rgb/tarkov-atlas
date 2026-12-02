@@ -341,6 +341,57 @@ def main():
         with open(p, encoding="utf-8") as f:
             return json.load(f)
     spt = load_spt_quests()
+
+    # 任务依赖：以 tarkov.dev 的 taskRequirements 为骨架，用 eftarkov.com/task-tree 的边补充。
+    # 它的数据更新（含 2026 新任务），但有 13 对「互为前置」的双向环和一批非标准 id，
+    # 所以逐条加入并做环检测：会把 A→B 变成成环的就丢掉。
+    def build_edges():
+        base = {}
+        for tid, t in tasks.items():
+            for r in (t.get("taskRequirements") or []):
+                if r.get("task"):
+                    base.setdefault(r["task"], set()).add(tid)
+        ef_path = os.path.join(ROOT, "config", "ef_edges.json")
+        if not os.path.exists(ef_path):
+            return base, 0, 0
+        with open(ef_path, encoding="utf-8") as f:
+            cand = [(a, b) for a, b in json.load(f).get("edges") or []
+                    if a in tasks and b in tasks and a != b]
+        def reach(src, dst):
+            stack, seen = [src], set()
+            while stack:
+                n = stack.pop()
+                if n == dst:
+                    return True
+                if n in seen:
+                    continue
+                seen.add(n)
+                for m in base.get(n, ()):
+                    stack.append(m)
+            return False
+        added = skipped = 0
+        for a, b in cand:
+            if a in base and b in base[a]:
+                continue                      # 已有 a→b，重复
+            if b in base and a in base[b]:
+                skipped += 1                  # 已有 b→a，方向相反，保留我们的
+                continue
+            if reach(b, a):
+                skipped += 1                  # 加进去会成环
+                continue
+            base.setdefault(a, set()).add(b)
+            added += 1
+        return base, added, skipped
+
+    merged_edges, ef_added, ef_skipped = build_edges()
+    _reqs_map = {}
+    for _a, _bset in merged_edges.items():
+        for _b in _bset:
+            _reqs_map.setdefault(_b, []).append(_a)
+    def reqs_of(tid):
+        return _reqs_map.get(tid, [])
+    print(f"   任务依赖：游戏数据 {sum(len(v) for v in merged_edges.values()) - ef_added} 条"
+          f" + eftarkov 补充 {ef_added} 条（跳过冲突/成环 {ef_skipped} 条）")
     def tnorm(tid):
         return (traders_zh.get(tid + " Nickname") or traders_zh.get(tid + " name") or tid)
     # mapId -> norm 映射，供任务点位挂到对应地图
@@ -379,8 +430,7 @@ def main():
         # 前置任务只信 tarkov.dev：SPT 的 quests.json 是旧版本，而且 BSG 内部任务 id 与
         # 显示编号顺序不一致（SPT 说「惩罚者-1」的前置是「惩罚者-3」，明显错位），
         # 合并会把错误的依赖写进任务链。SPT 只用来补等级/商人等级/声望这些标量条件。
-        reqs = [r["task"] for r in (t.get("taskRequirements") or []) if r.get("task")]
-        reqs = [r for r in reqs if r in tasks]
+        reqs = reqs_of(tid)
         # 任务涉及的完整地图集合：坐标点位 ∪ 目标声明的 maps ∪ 任务主图。
         # 很多目标（找物品/击杀/撤离）没有 zones 但有 maps，只看 zones 会让这些任务
         # 在任何地图上都不出现（例：「罪证」要找的文件夹在海关，但坐标只有工厂办公区）。
