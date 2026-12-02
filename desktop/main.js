@@ -445,7 +445,17 @@ app.whenReady().then(async () => {
                   activeNames: window.ATLAS && window.ATLAS.active ? [...window.ATLAS.active].slice(-6).map((id) => (window.ATLAS.taskById.get(id) || {}).n) : [],
                   pinScope: window.ATLAS && window.ATLAS.pinScope,
                   pinsOnMap: window.ATLAS && window.ATLAS.counts && window.ATLAS.counts.taskPins,
-                  progress: (document.getElementById('pg-text') || {}).textContent || ''})`);
+                  progress: (document.getElementById('pg-text') || {}).textContent || '',
+                  overlays: [...document.querySelectorAll('[id]')].filter((el) => {
+                    const s = getComputedStyle(el);
+                    return (s.position === 'fixed' || s.position === 'absolute')
+                      && s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0
+                      && el.getBoundingClientRect().width > 60;
+                  }).map((el) => ({ id: el.id, cls: String(el.className).slice(0, 24),
+                    pos: getComputedStyle(el).position, z: getComputedStyle(el).zIndex,
+                    rect: [Math.round(el.getBoundingClientRect().left), Math.round(el.getBoundingClientRect().top),
+                           Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)],
+                    txt: (el.innerText || '').replace(/\s+/g, ' ').slice(0, 40) }))})`);
               fs.writeFileSync(dumpArg.split("=")[1], info);
             } catch (e) { console.log("DUMP_FAIL " + e.message); }
           }
