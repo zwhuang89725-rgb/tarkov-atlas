@@ -1189,7 +1189,8 @@ function taskDetailHtml(id) {
     <button class="close" data-act="close">×</button>
     <div class="dt-head">
       <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
-      ${t.wiki ? `<a class="dt-wiki" href="${esc(t.wiki)}" target="_blank" rel="noreferrer">Wiki</a>` : ""}
+      ${t.wiki ? `<button class="dt-wiki" data-act="wiki" data-url="${esc(t.wiki)}" title="在系统浏览器打开 Fandom Wiki（英文攻略）">Wiki</button>` : ""}
+      ${t.id ? `<button class="dt-wiki dev" data-act="wiki" data-url="https://tarkov.dev/task/${esc(t.id)}" title="在系统浏览器打开 tarkov.dev 任务页（国内可直连）">tarkov.dev</button>` : ""}
     </div>
     <div class="dt-cards">
       <div><label>最低 PMC 等级</label><b>${t.lv || "—"}</b></div>
@@ -1233,6 +1234,19 @@ function taskDetailHtml(id) {
     </div>`;
 }
 
+// 外链统一出口：桌面版交给主进程用系统浏览器打开（应用内开新窗口会被 Cloudflare 卡成空白），
+// 网页版退回 window.open。打开失败时把链接亮出来，避免「点了没反应」。
+function openLink(url) {
+  if (!url) return;
+  if (window.atlas && window.atlas.openExternal) {
+    Promise.resolve(window.atlas.openExternal(url)).then((ok) => {
+      if (ok === false) window.alert("浏览器没有自动打开，请手动复制这个地址：\n\n" + url);
+    }).catch(() => window.alert("浏览器没有自动打开，请手动复制这个地址：\n\n" + url));
+    return;
+  }
+  window.open(url, "_blank", "noopener");
+}
+
 // 绑定详情里的按钮（地图浮层与任务页详情共用）
 function bindDetailActions(box, id) {
   box.querySelectorAll("[data-act]").forEach((b) => {
@@ -1241,6 +1255,10 @@ function bindDetailActions(box, id) {
       const act = b.dataset.act;
       if (act === "close") {
         box.classList.add("hidden");
+        return;
+      }
+      if (act === "wiki") {
+        openLink(b.dataset.url);
         return;
       }
       if (act === "toggle") {

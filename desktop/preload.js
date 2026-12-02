@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("atlas", {
   getEnv: () => ipcRenderer.invoke("get-env"),
   toggleTop: () => ipcRenderer.invoke("toggle-top"),
   openDir: () => ipcRenderer.invoke("open-dir"),
+  openExternal: (url) => ipcRenderer.invoke("open-external", url),
 
   // 任务进度（读游戏日志）
   onTaskEvents: (cb) => ipcRenderer.on("task-events", (_e, p) => cb(p)),

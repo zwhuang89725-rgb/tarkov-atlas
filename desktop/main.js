@@ -340,6 +340,18 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
+  // 外链一律交给系统浏览器：应用内 window.open 会新开一个 Electron 窗口，
+  // 而 Fandom 有 Cloudflare 验证，用户看到的就是「点进去一片空白」。
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) openExternalSafe(url);
+    return { action: "deny" };
+  });
+  // 页面内 iframe/脚本想整页跳走时同样拦住（应用本身只允许本地文件）
+  win.webContents.on("will-navigate", (e, url) => {
+    if (/^file:/i.test(url)) return;
+    e.preventDefault();
+    if (/^https?:\/\//i.test(url)) openExternalSafe(url);
+  });
   // F12 / Ctrl+Shift+I 打开开发者工具（排查界面元素用）
   win.webContents.on("before-input-event", (e, input) => {
     if (input.type !== "keyDown") return;
@@ -438,6 +450,26 @@ app.whenReady().then(async () => {
               `(function(){ if (window.openDrawer) window.openDrawer(${JSON.stringify(tab)}); return 1; })()`
             ).catch(() => {});
             await new Promise((r) => setTimeout(r, 900));
+          }
+          // 自检：--open-task=<任务ID> 打开任务详情（验证外链按钮等）
+          const taskArg = process.argv.find((a) => a.startsWith("--open-task="));
+          if (taskArg) {
+            const tid = taskArg.split("=").slice(1).join("=");
+            await win.webContents.executeJavaScript(
+              `(function(){ if (window.showTaskDetail) window.showTaskDetail(${JSON.stringify(tid)}); else if (window.openDetail) window.openDetail(${JSON.stringify(tid)}); return 1; })()`
+            ).catch((e) => log("open-task fail", String(e)));
+            await new Promise((r) => setTimeout(r, 900));
+          }
+          // 自检：--click=<CSS选择器> 点击元素（验证按钮真的把链接交给系统浏览器）
+          const clickArg = process.argv.find((a) => a.startsWith("--click="));
+          if (clickArg) {
+            const sel = clickArg.split("=").slice(1).join("=");
+            const r = await win.webContents.executeJavaScript(
+              `(function(){ const el=document.querySelector(${JSON.stringify(sel)}); if(!el) return "notfound"; el.click(); return "clicked:"+el.textContent.trim(); })()`
+            ).catch((e) => "error:" + e.message);
+            log("selfcheck click", sel, "->", String(r));
+            console.log("CLICK_RESULT " + r);
+            await new Promise((r2) => setTimeout(r2, 1200));
           }
           const img = await win.webContents.capturePage();
           fs.writeFileSync(out, img.toPNG());
@@ -595,6 +627,30 @@ ipcMain.handle("toggle-top", () => {
 
 ipcMain.handle("open-dir", () => {
   if (watchDir) shell.openPath(watchDir);
+});
+
+// 界面里的外链（Wiki / tarkov.dev）走系统默认浏览器
+async function openExternalSafe(url) {
+  try {
+    await shell.openExternal(url);
+    log("open-external", url);
+    return true;
+  } catch (e) {
+    log("open-external fail", String(e));
+  }
+  // 兜底：部分机器 ShellExecute 关联异常，退一步走 cmd start
+  return new Promise((resolve) => {
+    execFile("cmd", ["/c", "start", "", url], { windowsHide: true, timeout: 8000 }, (err) => {
+      log("open-external fallback", err ? String(err) : "ok");
+      resolve(!err);
+    });
+  });
+}
+
+ipcMain.handle("open-external", (_e, url) => {
+  const u = String(url || "");
+  if (!/^https?:\/\//i.test(u)) return Promise.resolve(false);
+  return openExternalSafe(u);
 });
 
 // ---------- 任务进度 IPC ----------
