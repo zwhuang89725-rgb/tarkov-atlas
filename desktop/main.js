@@ -480,33 +480,64 @@ const GAMMA_CS = [
   "  }",
   '  [DllImport("gdi32.dll")] public static extern bool SetDeviceGammaRamp(IntPtr hDC, ref RAMP lpRamp);',
   '  [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);',
-  "  public static bool Apply(double g) {",
+  "  public static bool Apply(double gamma, double bright, double contrast, int rr, int gg, int bb) {",
   "    IntPtr h = GetDC(IntPtr.Zero);",
   "    RAMP r = new RAMP(); r.Red = new ushort[256]; r.Green = new ushort[256]; r.Blue = new ushort[256];",
   "    for (int i = 0; i < 256; i++) {",
-  "      double v = Math.Min(65535, Math.Max(0, Math.Pow(i / 255.0, 1.0 / g) * 65535));",
-  "      ushort u = (ushort)v; r.Red[i] = u; r.Green[i] = u; r.Blue[i] = u;",
+  "      double v = 255.0 * Math.Pow(i / 255.0, 1.0 / gamma);",
+  "      v += bright * 0.45;",
+  "      v = (v - 128.0) * (1.0 + contrast / 100.0) + 128.0;",
+  "      v = Math.Max(0, Math.Min(255, v));",
+  "      double rv = Math.Min(255, v * (rr / 128.0));",
+  "      double gv = Math.Min(255, v * (gg / 128.0));",
+  "      double bv = Math.Min(255, v * (bb / 128.0));",
+  "      r.Red[i] = (ushort)(rv * 257); r.Green[i] = (ushort)(gv * 257); r.Blue[i] = (ushort)(bv * 257);",
   "    }",
   "    return SetDeviceGammaRamp(h, ref r);",
   "  }",
   "}",
 ].join("\n");
 
-function applyGamma(v) {
+function applyGamma(p) {
   const { execFile } = require("child_process");
-  const g = Math.max(0.5, Math.min(2.0, Number(v) || 1));
-  const ps = "Add-Type -TypeDefinition @'\n" + GAMMA_CS + "\n'@\n[AtlasGamma]::Apply(" + g.toFixed(3) + ")";
+  const o = typeof p === "number" ? { gamma: p } : (p || {});
+  const g = Math.max(0.8, Math.min(3.5, Number(o.gamma) || 1));
+  const b = Math.max(-100, Math.min(100, Number(o.brightness) || 0));
+  const c = Math.max(-100, Math.min(100, Number(o.contrast) || 0));
+  const rr = Math.max(0, Math.min(255, Number(o.r) || 128));
+  const gg = Math.max(0, Math.min(255, Number(o.g) || 128));
+  const bb = Math.max(0, Math.min(255, Number(o.b) || 128));
+  const args = [g.toFixed(2), b.toFixed(0), c.toFixed(0), rr, gg, bb].join(",");
+  const ps = "Add-Type -TypeDefinition @'\n" + GAMMA_CS + "\n'@\n[AtlasGamma]::Apply(" + args.replace(/,/g, ",") + ")";
   const b64 = Buffer.from(ps, "utf16le").toString("base64");
   return new Promise((resolve) => {
     execFile("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", b64],
       { timeout: 15000, windowsHide: true }, (err, stdout) => {
         const ok = !err && /True/i.test(String(stdout || ""));
         if (!ok) log("gamma fail", err ? err.message : String(stdout || "").trim());
-        resolve({ ok, g });
+        resolve({ ok, gamma: g, brightness: b, contrast: c });
       });
   });
 }
 ipcMain.handle("gamma-set", (_e, v) => applyGamma(v));
+
+// 视觉方案热键：渲染层把 {key,gamma,brightness,contrast} 列表传过来，主进程全局注册
+let gammaBindings = [];
+ipcMain.handle("gamma-hotkeys", (_e, list) => {
+  const { globalShortcut } = require("electron");
+  try { globalShortcut.unregisterAll(); } catch (e) {}
+  gammaBindings = Array.isArray(list) ? list.filter((x) => x && x.key) : [];
+  let ok = 0;
+  gammaBindings.forEach((p) => {
+    try {
+      if (globalShortcut.register(p.key, () => {
+        applyGamma(p);
+        if (win) win.webContents.send("gamma-applied", p);
+      })) ok++;
+    } catch (e) { log("hotkey fail", p.key, e.message); }
+  });
+  return { ok, total: gammaBindings.length };
+});
 
 ipcMain.handle("pick-dir", async () => {
   const r = await dialog.showOpenDialog(win, {

@@ -1517,35 +1517,105 @@ function bindUI() {
       renderTasksView();
     };
   }
-  // 屏幕亮度 / Gamma（对应妙妙工具箱的「小蝴蝶」，仅桌面版生效）
+  // 视觉增强（对应妙妙工具箱的「小蝴蝶」Gamma）：伽马/亮度/对比度 + 预设方案 + 热键
   const gBtn = document.getElementById("btn-gamma");
   const gPop = document.getElementById("gamma-pop");
-  const gRange = document.getElementById("gamma-range");
-  const gVal = document.getElementById("gamma-val");
-  if (gBtn && gPop && gRange && gVal) {
-    const GKEY = "atlas_gamma_v1";
-    const saved = localStorage.getItem(GKEY);
-    if (saved) { gRange.value = saved; gVal.textContent = saved + "%"; }
-    gBtn.onclick = (e) => {
-      e.stopPropagation();
-      gPop.classList.toggle("hidden");
+  if (gBtn && gPop) {
+    const PRESETS = [
+      { n: "默认模式", gamma: 1.0, brightness: 0, contrast: 0, mask: 0, key: "F2" },
+      { n: "白天晴天", gamma: 1.3, brightness: 6, contrast: 4, mask: 37, key: "F3" },
+      { n: "白天阴天", gamma: 1.55, brightness: 55, contrast: 21, mask: 0, key: "F4" },
+      { n: "夜晚", gamma: 2.4, brightness: 55, contrast: 22, mask: 66, key: "F5" },
+      { n: "极致夜晚", gamma: 2.9, brightness: 100, contrast: 37, mask: 93, key: "F6" },
+    ];
+    const CKEY = "atlas_gamma_custom_v1";
+    const custom = JSON.parse(localStorage.getItem(CKEY) || "[]");
+    const list = PRESETS.concat(custom);
+    const rGamma = document.getElementById("g-gamma");
+    const rBri = document.getElementById("g-bri");
+    const rCon = document.getElementById("g-con");
+    const vGamma = document.getElementById("v-gamma");
+    const vBri = document.getElementById("v-bri");
+    const vCon = document.getElementById("v-con");
+    const lbl = document.getElementById("gamma-val");
+    const box = document.getElementById("g-presets");
+    let curName = "默认模式";
+
+    const syncSliders = (p) => {
+      rGamma.value = Math.round((p.gamma || 1) * 100);
+      rBri.value = p.brightness || 0;
+      rCon.value = p.contrast || 0;
+      vGamma.textContent = (rGamma.value / 100).toFixed(2);
+      vBri.textContent = rBri.value;
+      vCon.textContent = rCon.value;
+      lbl.textContent = curName;
     };
+    const readSliders = () => ({
+      gamma: +rGamma.value / 100,
+      brightness: +rBri.value,
+      contrast: +rCon.value,
+      n: curName,
+    });
+    const apply = async (p, name) => {
+      if (name) { curName = name; if (lbl) lbl.textContent = name; }
+      if (!window.atlas || !window.atlas.setGamma) { tip("网页版调不了 gamma，请用桌面版", 4000); return; }
+      const r = await window.atlas.setGamma(p);
+      if (!r || !r.ok) tip("这台显示器不支持调 gamma（HDR 模式也不行）", 5000);
+    };
+    const renderList = () => {
+      box.innerHTML = list.map((p) =>
+        `<button class="g-pre${p.n === curName ? " on" : ""}" data-n="${esc(p.n)}">
+          ${esc(p.n)}<i>${p.key || ""}</i></button>`).join("");
+      box.querySelectorAll(".g-pre").forEach((b) => {
+        b.onclick = () => {
+          const p = list.find((x) => x.n === b.dataset.n);
+          if (!p) return;
+          syncSliders(p);
+          apply(p, p.n);
+          renderList();
+        };
+      });
+    };
+    syncSliders(list[0]);
+    renderList();
+    gBtn.onclick = (e) => { e.stopPropagation(); gPop.classList.toggle("hidden"); };
     const gClose = document.getElementById("gamma-close");
     if (gClose) gClose.onclick = () => gPop.classList.add("hidden");
-    const gApply = async () => {
-      const v = +gRange.value;
-      gVal.textContent = v + "%";
-      localStorage.setItem(GKEY, String(v));
-      if (!window.atlas || !window.atlas.setGamma) {
-        tip("网页版调不了 gamma，请用桌面版", 4000);
-        return;
-      }
-      const r = await window.atlas.setGamma(v / 100);
-      if (!r || !r.ok) tip("这台显示器不支持调 gamma（或开了 HDR）", 5000);
-    };
-    gRange.onchange = gApply;
+    [rGamma, rBri, rCon].forEach((r) => {
+      r.oninput = () => {
+        vGamma.textContent = (rGamma.value / 100).toFixed(2);
+        vBri.textContent = rBri.value;
+        vCon.textContent = rCon.value;
+        curName = "自定义";
+        lbl.textContent = curName;
+      };
+      r.onchange = () => apply(readSliders(), null);
+    });
     const gReset = document.getElementById("gamma-reset");
-    if (gReset) gReset.onclick = async () => { gRange.value = 100; await gApply(); };
+    if (gReset) gReset.onclick = () => { syncSliders(PRESETS[0]); apply(PRESETS[0], "默认模式"); renderList(); };
+    const gSave = document.getElementById("gamma-save");
+    if (gSave) gSave.onclick = () => {
+      const name = prompt("方案名称", "我的方案");
+      if (!name) return;
+      const p = readSliders(); p.n = name; p.key = "";
+      const arr = JSON.parse(localStorage.getItem(CKEY) || "[]").filter((x) => x.n !== name);
+      arr.push(p);
+      localStorage.setItem(CKEY, JSON.stringify(arr));
+      list.length = 0; PRESETS.forEach((x) => list.push(x));
+      arr.forEach((x) => list.push(x));
+      curName = name;
+      renderList(); lbl.textContent = name;
+      tip("已保存方案：" + name);
+    };
+    // 把带热键的方案交给主进程全局注册（游戏内也能切）
+    if (window.atlas && window.atlas.setGammaHotkeys) {
+      window.atlas.setGammaHotkeys(list.filter((p) => p.key).map((p) => ({
+        key: p.key.toLowerCase(), gamma: p.gamma, brightness: p.brightness, contrast: p.contrast, n: p.n,
+      }))).then((r) => { if (r && r.ok !== r.total) tip("部分热键被占用（" + r.ok + "/" + r.total + "）", 4000); });
+      if (window.atlas.onGammaApplied) {
+        window.atlas.onGammaApplied((p) => { curName = p.n || "自定义"; syncSliders(p); renderList(); });
+      }
+    }
   }
 
   // 顶部条 / 弹层 / 抽屉

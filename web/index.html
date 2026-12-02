@@ -46,15 +46,21 @@
   <button class="icon-btn" id="btn-fit" title="回到全图">⤢</button>
 </header>
 
-<!-- 屏幕亮度 / Gamma 小面板（对应「小蝴蝶」） -->
+<!-- 视觉增强面板（对应妙妙工具箱的「小蝴蝶」Gamma） -->
 <div id="gamma-pop" class="pop glass hidden">
-  <div class="pop-h"><span>屏幕亮度 · Gamma</span><span class="muted" id="gamma-val">100%</span></div>
-  <input type="range" id="gamma-range" min="70" max="160" step="5" value="100" />
-  <div class="gamma-acts">
-    <button id="gamma-reset" class="chip">恢复 100%</button>
+  <div class="pop-h"><span>视觉增强</span><span class="muted" id="gamma-val">默认模式</span></div>
+  <div class="g-presets" id="g-presets"></div>
+  <div class="g-sliders">
+    <label><span>伽马</span><input type="range" id="g-gamma" min="100" max="320" step="5" value="100"><i id="v-gamma">1.00</i></label>
+    <label><span>亮度</span><input type="range" id="g-bri" min="0" max="100" step="1" value="0"><i id="v-bri">0</i></label>
+    <label><span>对比</span><input type="range" id="g-con" min="0" max="60" step="1" value="0"><i id="v-con">0</i></label>
+  </div>
+  <div class="g-acts">
+    <button id="gamma-reset" class="chip">默认</button>
+    <button id="gamma-save" class="chip">存为方案</button>
     <button id="gamma-close" class="chip">关闭</button>
   </div>
-  <div class="gamma-hint">只改本机显示器的 gamma，重启系统会复位；HDR 模式或部分显示器不支持。</div>
+  <div class="gamma-hint">F2~F6 切换预设（游戏内也生效）；重启系统会复位。HDR 模式或部分显示器不支持。</div>
 </div>
 
 <!-- 地图选择弹层 -->

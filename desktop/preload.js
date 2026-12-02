@@ -24,4 +24,6 @@ contextBridge.exposeInMainWorld("atlas", {
 
   // 屏幕亮度 / Gamma（对应「小蝴蝶」）
   setGamma: (v) => ipcRenderer.invoke("gamma-set", v),
+  setGammaHotkeys: (list) => ipcRenderer.invoke("gamma-hotkeys", list),
+  onGammaApplied: (cb) => ipcRenderer.on("gamma-applied", (_e, p) => cb(p)),
 });
