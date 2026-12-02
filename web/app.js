@@ -1008,6 +1008,24 @@ function setView(v) {
   const tv = document.getElementById("tasks-view");
   if (hz) hz.classList.toggle("hidden", v !== "hideout");
   if (tv) tv.classList.toggle("hidden", v !== "tasks");
+
+  // 非地图视图时，把 #map 整块从 DOM 里摘掉：
+  // 只靠 CSS 隐藏（visibility/display）时 Leaflet 的合成层仍可能在上层留下旧画面重影，
+  // 摘出文档后彻底不参与合成，切回来再插回原位并重算尺寸。
+  // 注意：元素被 remove 后 getElementById 拿不到，必须自己缓存引用。
+  S.mapEl = S.mapEl || document.getElementById("map");
+  const mapEl = S.mapEl;
+  if (v !== "map") {
+    if (mapEl && mapEl.parentNode) {
+      S.mapHome = mapEl.parentNode;
+      S.mapAnchor = mapEl.nextSibling;
+      mapEl.remove();
+    }
+  } else if (S.mapHome && mapEl && !mapEl.parentNode) {
+    S.mapHome.insertBefore(mapEl, S.mapAnchor);
+    if (S.map) setTimeout(() => S.map.invalidateSize(), 60);
+  }
+
   if (v === "hideout") renderHideout();
   else if (v === "tasks") { renderTraderBar(); renderTasksView(); }
   else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
