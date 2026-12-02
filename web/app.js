@@ -1517,6 +1517,37 @@ function bindUI() {
       renderTasksView();
     };
   }
+  // 屏幕亮度 / Gamma（对应妙妙工具箱的「小蝴蝶」，仅桌面版生效）
+  const gBtn = document.getElementById("btn-gamma");
+  const gPop = document.getElementById("gamma-pop");
+  const gRange = document.getElementById("gamma-range");
+  const gVal = document.getElementById("gamma-val");
+  if (gBtn && gPop && gRange && gVal) {
+    const GKEY = "atlas_gamma_v1";
+    const saved = localStorage.getItem(GKEY);
+    if (saved) { gRange.value = saved; gVal.textContent = saved + "%"; }
+    gBtn.onclick = (e) => {
+      e.stopPropagation();
+      gPop.classList.toggle("hidden");
+    };
+    const gClose = document.getElementById("gamma-close");
+    if (gClose) gClose.onclick = () => gPop.classList.add("hidden");
+    const gApply = async () => {
+      const v = +gRange.value;
+      gVal.textContent = v + "%";
+      localStorage.setItem(GKEY, String(v));
+      if (!window.atlas || !window.atlas.setGamma) {
+        tip("网页版调不了 gamma，请用桌面版", 4000);
+        return;
+      }
+      const r = await window.atlas.setGamma(v / 100);
+      if (!r || !r.ok) tip("这台显示器不支持调 gamma（或开了 HDR）", 5000);
+    };
+    gRange.onchange = gApply;
+    const gReset = document.getElementById("gamma-reset");
+    if (gReset) gReset.onclick = async () => { gRange.value = 100; await gApply(); };
+  }
+
   // 顶部条 / 弹层 / 抽屉
   const btnMaps = document.getElementById("btn-maps");
   if (btnMaps) btnMaps.onclick = () => toggleMapPop();

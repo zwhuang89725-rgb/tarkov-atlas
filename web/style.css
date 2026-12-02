@@ -566,3 +566,9 @@ body[data-view="tasks"] #map{visibility:hidden}
 .ttc-world.lod .ttc-node.done{background:rgba(70,78,88,.35)}
 .ttc-world.lod .ttc-node b{display:none}
 .ttc-zoom{font-size:11px;color:var(--dim-2);min-width:34px;text-align:right}
+
+/* ---- 屏幕亮度 / Gamma 面板 ---- */
+#gamma-pop{position:fixed;right:64px;top:62px;width:248px;padding:12px 14px;z-index:1200}
+#gamma-pop input[type=range]{width:100%;margin:10px 0 4px;accent-color:#c8aa64}
+.gamma-acts{display:flex;gap:6px;margin-top:4px}
+.gamma-hint{font-size:10.5px;color:var(--dim-2);margin-top:9px;line-height:1.55}

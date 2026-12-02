@@ -21,4 +21,7 @@ contextBridge.exposeInMainWorld("atlas", {
   resetTaskProgress: () => ipcRenderer.invoke("reset-task-progress"),
   onNewEpoch: (cb) => ipcRenderer.on("new-epoch", (_e, p) => cb(p)),
   setEpoch: (ts) => ipcRenderer.invoke("set-epoch", ts),
+
+  // 屏幕亮度 / Gamma（对应「小蝴蝶」）
+  setGamma: (v) => ipcRenderer.invoke("gamma-set", v),
 });

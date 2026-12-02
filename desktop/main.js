@@ -465,6 +465,49 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", () => { stopWatch(); if (logTimer) clearInterval(logTimer); app.quit(); });
 
 // ---------- IPC ----------
+// 屏幕亮度 / Gamma（对应妙妙工具箱的「小蝴蝶」）
+// Windows 用 gdi32.SetDeviceGammaRamp 调显示器 gamma，必须在交互式桌面里调用；
+// SSH/服务会话拿不到真实显示器 DC（会返回 false），所以只能由界面按钮触发。
+const GAMMA_CS = [
+  "using System;",
+  "using System.Runtime.InteropServices;",
+  "public class AtlasGamma {",
+  "  [StructLayout(LayoutKind.Sequential)]",
+  "  public struct RAMP {",
+  "    [MarshalAs(UnmanagedType.ByValArray, SizeConst=256)] public ushort[] Red;",
+  "    [MarshalAs(UnmanagedType.ByValArray, SizeConst=256)] public ushort[] Green;",
+  "    [MarshalAs(UnmanagedType.ByValArray, SizeConst=256)] public ushort[] Blue;",
+  "  }",
+  '  [DllImport("gdi32.dll")] public static extern bool SetDeviceGammaRamp(IntPtr hDC, ref RAMP lpRamp);',
+  '  [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);',
+  "  public static bool Apply(double g) {",
+  "    IntPtr h = GetDC(IntPtr.Zero);",
+  "    RAMP r = new RAMP(); r.Red = new ushort[256]; r.Green = new ushort[256]; r.Blue = new ushort[256];",
+  "    for (int i = 0; i < 256; i++) {",
+  "      double v = Math.Min(65535, Math.Max(0, Math.Pow(i / 255.0, 1.0 / g) * 65535));",
+  "      ushort u = (ushort)v; r.Red[i] = u; r.Green[i] = u; r.Blue[i] = u;",
+  "    }",
+  "    return SetDeviceGammaRamp(h, ref r);",
+  "  }",
+  "}",
+].join("\n");
+
+function applyGamma(v) {
+  const { execFile } = require("child_process");
+  const g = Math.max(0.5, Math.min(2.0, Number(v) || 1));
+  const ps = "Add-Type -TypeDefinition @'\n" + GAMMA_CS + "\n'@\n[AtlasGamma]::Apply(" + g.toFixed(3) + ")";
+  const b64 = Buffer.from(ps, "utf16le").toString("base64");
+  return new Promise((resolve) => {
+    execFile("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", b64],
+      { timeout: 15000, windowsHide: true }, (err, stdout) => {
+        const ok = !err && /True/i.test(String(stdout || ""));
+        if (!ok) log("gamma fail", err ? err.message : String(stdout || "").trim());
+        resolve({ ok, g });
+      });
+  });
+}
+ipcMain.handle("gamma-set", (_e, v) => applyGamma(v));
+
 ipcMain.handle("pick-dir", async () => {
   const r = await dialog.showOpenDialog(win, {
     title: "选择塔科夫截图目录",

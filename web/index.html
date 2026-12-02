@@ -41,9 +41,21 @@
     <div class="progress-bar"><i id="pg-fill"></i></div>
   </div>
 
+  <button class="icon-btn" id="btn-gamma" title="屏幕亮度 / Gamma">☀</button>
   <button class="icon-btn" id="btn-tasks" title="任务面板">☰</button>
   <button class="icon-btn" id="btn-fit" title="回到全图">⤢</button>
 </header>
+
+<!-- 屏幕亮度 / Gamma 小面板（对应「小蝴蝶」） -->
+<div id="gamma-pop" class="pop glass hidden">
+  <div class="pop-h"><span>屏幕亮度 · Gamma</span><span class="muted" id="gamma-val">100%</span></div>
+  <input type="range" id="gamma-range" min="70" max="160" step="5" value="100" />
+  <div class="gamma-acts">
+    <button id="gamma-reset" class="chip">恢复 100%</button>
+    <button id="gamma-close" class="chip">关闭</button>
+  </div>
+  <div class="gamma-hint">只改本机显示器的 gamma，重启系统会复位；HDR 模式或部分显示器不支持。</div>
+</div>
 
 <!-- 地图选择弹层 -->
 <div id="map-pop" class="pop glass hidden">
