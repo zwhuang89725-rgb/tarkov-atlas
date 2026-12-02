@@ -597,13 +597,9 @@ function renderLandmarks() {
   if (!S.layers.landmarks) return;
   const list = (S.landmarks && S.landmarks[S.current.norm]) || [];
   if (!list.length) return;
-  const zi = S.current.minZoom || 2;
-  // 这张图没有人工校对的「主要地名」时，次要地标也全显示，否则初始视图一片空白像是没生效
-  const showMinor = !list.some((p) => p.r === 1) || S.map.getZoom() >= zi + 1.2;
   const placed = [];   // 同一处的多个地名（海岸线那几个攀岩通道）要上下错开，否则叠成一团
   list.forEach((p) => {
-    const major = p.r === 1;
-    if (!major && !showMinor) return;
+    const major = p.r === 1;   // r=1 只是字更大更亮，不再隐藏：地名任何缩放都常显
     S.counts.landmarks = (S.counts.landmarks || 0) + 1;
     const near = placed.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 35).length;
     placed.push(p);
