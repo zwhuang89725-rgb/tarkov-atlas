@@ -1245,6 +1245,8 @@ function taskDetailHtml(id) {
   const maps = ms.map((m) => { const x = S.maps.find((y) => y.norm === m); return x ? x.name : m; });
   const objs = (t.obj || []).filter((o) => o.d);
   const reqs = (t.req || []).map((r) => S.taskById.get(r)).filter(Boolean);
+  // 反过来查：谁把这个任务当前置（「解锁接下来的任务」）
+  const nexts = (taskChildren().get(t.id) || []).map((x) => S.taskById.get(x)).filter(Boolean);
   const rw = t.rw || {};
   const isDone = S.done.has(t.id);
   const money = (n) => (n >= 10000 ? Math.round(n / 1000) + "k" : String(n));
@@ -1274,9 +1276,16 @@ function taskDetailHtml(id) {
     ${rw.unlock ? `<div class="rw-line">额外解锁 <b>${rw.unlock}</b> 项（商人/交易/制造/成就）</div>` : ""}
     ${(!t.exp && !rwRows && !(rw.standing || []).length && !(rw.skills || []).length && !rw.unlock)
       ? '<div class="rw-line" style="opacity:.6">该任务无额外奖励</div>' : ""}
-    ${t.keys && t.keys.length ? `<div class="sec">需要钥匙</div><div class="rw-line">${t.keys.map((k) => esc(k.name || k)).join("、")}</div>` : ""}
-    ${reqs.length ? `<div class="sec">前置任务</div><ul class="req-list">${reqs.map((r) =>
-        `<li data-req="${r.id}">${esc(r.n)}${S.done.has(r.id) ? " ✓" : ""}</li>`).join("")}</ul>` : ""}
+    ${t.keys && t.keys.length ? `<div class="sec">需要钥匙</div>${t.keys.map((k) =>
+        `<div class="rw-line">${k.map ? esc(k.map) + "：" : ""}${(k.keys || []).map(esc).join("、")}</div>`).join("")}` : ""}
+    ${reqs.length
+      ? `<div class="sec">前置任务 · ${reqs.length} 个</div><ul class="req-list">${reqs.map((r) =>
+          `<li data-req="${r.id}" class="${S.done.has(r.id) ? "ok" : S.active.has(r.id) ? "on" : ""}">${esc(r.n)}</li>`).join("")}</ul>`
+      : '<div class="sec">前置任务</div><div class="rw-line" style="opacity:.6">无（可直接接取）</div>'}
+    ${nexts.length
+      ? `<div class="sec">解锁后续任务 · ${nexts.length} 个</div><ul class="req-list">${nexts.map((r) =>
+          `<li data-req="${r.id}" class="${S.done.has(r.id) ? "ok" : S.active.has(r.id) ? "on" : ""}">${esc(r.n)}</li>`).join("")}</ul>`
+      : ""}
     <div class="acts">
       <button class="${isDone ? "done" : ""}" data-act="toggle" data-id="${t.id}">${isDone ? "标记未完成" : "标记已完成"}</button>
       <button class="pri" data-act="focus" data-id="${t.id}">定位点位</button>

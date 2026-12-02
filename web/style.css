@@ -526,3 +526,9 @@ body[data-view="tasks"] #map{visibility:hidden}
   border:1px solid var(--glass-line);color:var(--dim);cursor:pointer;font-size:11px;line-height:1;
   display:grid;place-items:center}
 .tt-focus:hover{color:var(--gold);border-color:rgba(200,170,100,.5)}
+
+/* 详情里的前置/后续任务列表状态 */
+.req-list li.ok{color:var(--dim-2)}
+.req-list li.ok::after{content:" ✓";color:#5fbf6a}
+.req-list li.on{color:var(--gold)}
+.req-list li.on::after{content:" ●";color:var(--gold);font-size:9px;vertical-align:middle}

@@ -377,7 +377,10 @@ def main():
                      "opt": bool(o.get("optional"))}
                     for o in (t.get("objectives") or [])],
             "z": zones,
-            "keys": t.get("neededKeys") or [],
+            # neededKeys 是 [{map: 地图id, keys: [物品id]}]，直接塞给前端只会显示 [object Object]
+            "keys": [{"map": map_cn(k.get("map")) or "",
+                      "keys": [item_cn(x) for x in (k.get("keys") or [])]}
+                     for k in (t.get("neededKeys") or [])],
             "exp": t.get("experience") or 0,
             "rw": (lambda rs: {
                 "items": rw_items(rs),
