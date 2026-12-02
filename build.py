@@ -329,6 +329,20 @@ def main():
     out_maps.sort(key=lambda x: x["name"])
 
     print("[3/4] 编译任务（含目标区域坐标）")
+    # tarkov.dev 的 taskRequirements 只覆盖 203 个任务，且 minPlayerLevel 对部分任务是 0；
+    # SPT 导出的 quests.json 里 conditions.AvailableForStart 才是完整的解锁条件（等级/商人/前置）
+    def load_spt_quests():
+        p = os.path.join(DATA, "spt_quests.json")
+        if not (os.path.exists(p) and os.path.getsize(p) > 1000):
+            url = ("https://raw.githubusercontent.com/sp-tarkov/server/master/"
+                   "project/assets/database/templates/quests.json")
+            with open(p, "wb") as f:
+                f.write(fetch_bytes(url))
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    spt = load_spt_quests()
+    def tnorm(tid):
+        return (traders_zh.get(tid + " Nickname") or traders_zh.get(tid + " name") or tid)
     # mapId -> norm 映射，供任务点位挂到对应地图
     id2norm = {mid: maps[mid]["normalizedName"] for mid in maps}
     out_tasks = []
@@ -344,7 +358,29 @@ def main():
                     "type": ob.get("type"),
                     "o": [[round(p["x"], 1), round(p["z"], 1)] for p in (z.get("outline") or [])][:32],
                 })
+        # --- 解锁条件（SPT AvailableForStart） ---
+        conds = ((spt.get(tid) or {}).get("conditions") or {}).get("AvailableForStart") or []
+        unl = {"lv": 0, "trader": [], "standing": [], "quests": [], "other": []}
+        for c in conds:
+            ct = c.get("conditionType")
+            if ct == "Level":
+                unl["lv"] = max(unl["lv"], int(c.get("value") or 0))
+            elif ct == "Quest":
+                st = c.get("status") or []
+                if 4 in st and c.get("target"):
+                    unl["quests"].append(c["target"])
+            elif ct == "TraderLoyalty":
+                unl["trader"].append({"n": tnorm(c.get("target")), "ll": int(c.get("value") or 0)})
+            elif ct == "TraderStanding":
+                unl["standing"].append({"n": tnorm(c.get("target")),
+                                        "v": c.get("value"), "m": c.get("compareMethod") or ">="})
+            elif ct:
+                unl["other"].append(ct)
+        # 前置任务只信 tarkov.dev：SPT 的 quests.json 是旧版本，而且 BSG 内部任务 id 与
+        # 显示编号顺序不一致（SPT 说「惩罚者-1」的前置是「惩罚者-3」，明显错位），
+        # 合并会把错误的依赖写进任务链。SPT 只用来补等级/商人等级/声望这些标量条件。
         reqs = [r["task"] for r in (t.get("taskRequirements") or []) if r.get("task")]
+        reqs = [r for r in reqs if r in tasks]
         # 任务涉及的完整地图集合：坐标点位 ∪ 目标声明的 maps ∪ 任务主图。
         # 很多目标（找物品/击杀/撤离）没有 zones 但有 maps，只看 zones 会让这些任务
         # 在任何地图上都不出现（例：「罪证」要找的文件夹在海关，但坐标只有工厂办公区）。
@@ -364,7 +400,8 @@ def main():
             "tr": t.get("trader"),
             "m": id2norm.get(t.get("map")),
             "ms": sorted(tmaps),
-            "lv": t.get("minPlayerLevel", 0),
+            "unl": unl,
+            "lv": max(t.get("minPlayerLevel") or 0, unl["lv"]),
             "k": bool(t.get("kappaRequired")),
             "lk": bool(t.get("lightkeeperRequired")),
             "f": t.get("factionName"),

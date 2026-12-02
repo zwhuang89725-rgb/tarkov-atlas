@@ -1278,6 +1278,17 @@ function taskDetailHtml(id) {
       ? '<div class="rw-line" style="opacity:.6">该任务无额外奖励</div>' : ""}
     ${t.keys && t.keys.length ? `<div class="sec">需要钥匙</div>${t.keys.map((k) =>
         `<div class="rw-line">${k.map ? esc(k.map) + "：" : ""}${(k.keys || []).map(esc).join("、")}</div>`).join("")}` : ""}
+    ${(function () {
+      const u = t.unl || {};
+      const lines = [];
+      if (u.lv) lines.push(`玩家等级 ≥ <b>${u.lv}</b>`);
+      (u.trader || []).forEach((x) => lines.push(`${esc(x.n)} 忠诚度 ≥ ${x.ll}`));
+      (u.standing || []).forEach((x) => lines.push(`${esc(x.n)} 声望 ${esc(x.m)} ${x.v}`));
+      return lines.length
+        ? `<div class="sec">解锁条件</div>${lines.map((l) => `<div class="rw-line">${l}</div>`).join("")}
+           <div class="rw-line src">条件取自 tarkov.dev + SPT 数据，个别可能滞后于当前版本</div>`
+        : "";
+    })()}
     ${reqs.length
       ? `<div class="sec">前置任务 · ${reqs.length} 个</div><ul class="req-list">${reqs.map((r) =>
           `<li data-req="${r.id}" class="${S.done.has(r.id) ? "ok" : S.active.has(r.id) ? "on" : ""}">${esc(r.n)}</li>`).join("")}</ul>`
