@@ -725,97 +725,160 @@ function taskChildren() {
 function taskTreeHtml(list, cur) {
   const inSet = new Set(list.map((t) => t.id));
   const ch = taskChildren();
-  const st = (t) => (S.done.has(t.id) ? "done" : S.active.has(t.id) ? "on" : "todo");
+  const NW = 172, NH = 24, GX = 56, GY = 8;
+  const COL = NW + GX, ROW = NH + GY;
   const byTrader = new Map();
   list.forEach((t) => {
     const k = t.tr || "?";
     if (!byTrader.has(k)) byTrader.set(k, []);
     byTrader.get(k).push(t);
   });
-  const names = [...byTrader.keys()].sort((a, b) =>
-    (S.traders[a] || "").localeCompare(S.traders[b] || "", "zh"));
-  let html = '<div class="tv-tree">';
-  names.forEach((tr) => {
+  // 有进行中任务的商人排前面，打开就能看到手上的活
+  const actCnt = (k) => byTrader.get(k).filter((t) => S.active.has(t.id) && !S.done.has(t.id)).length;
+  const traders = [...byTrader.keys()].sort((a, b) =>
+    actCnt(b) - actCnt(a) || (S.traders[a] || "").localeCompare(S.traders[b] || "", "zh"));
+
+  let worldW = 600, yBase = 44;   // 每个商人一段，垂直堆叠
+  const blocks = [];
+  traders.forEach((tr) => {
     const arr = byTrader.get(tr);
     const ids = new Set(arr.map((t) => t.id));
-    const rows = [];
-    const drawn = new Set();
-    const walk = (id, d) => {
-      if (drawn.has(id) || !inSet.has(id)) return;
-      drawn.add(id);
-      const t = S.taskById.get(id);
-      if (!t) return;
-      const here = cur ? taskPts(t, cur).length : 0;
-      const kids = (ch.get(id) || []).filter((c) => ids.has(c));   // 只算本商人组内的后续，否则跨组重复渲染
-      const nDone = kids.filter((c) => S.done.has(c)).length;
-      const closed = S.ttClosed.has(id);
-      rows.push(`<div class="tt-row ${st(t)}${kids.length ? " has-kids" : ""}" data-id="${id}" style="--d:${d}">
-        <span class="tt-car${kids.length ? "" : " leaf"}" data-id="${id}">${kids.length ? (closed ? "▸" : "▾") : ""}</span>
-        <span class="tt-dot"></span>
-        <span class="tt-n" title="${esc(t.n)}">${esc(t.n)}${t.k ? '<span class="tv-k">K</span>' : ""}</span>
-        <span class="tt-sub">${kids.length ? `${nDone}/${kids.length}` : ""}</span>
-        <span class="tt-map">${here ? "本图 " + here : (cur && onMap(t, cur) ? '<i class="nopts">无坐标</i>' : "")}</span>
-        <span class="tt-lv">Lv.${t.lv}</span>
-        <button class="tt-focus" data-id="${id}" title="定位到地图">◎</button>
-      </div>`);
-      if (closed) {
-        // 折叠的子孙要标记为已处理，否则会被下面的「兜底渲染」当成根任务又捞出来
-        const hide = (pid) => (ch.get(pid) || []).filter((c) => ids.has(c)).forEach((c) => {
-          if (!drawn.has(c)) { drawn.add(c); hide(c); }
-        });
-        hide(id);
-        return;
+    const pos = new Map();
+    let cursor = 0;
+    const walk = (id, depth) => {
+      if (pos.has(id)) return pos.get(id).y;
+      pos.set(id, null);                       // 占位防环
+      const kids = (ch.get(id) || []).filter((c) => ids.has(c) && !pos.has(c));
+      let y;
+      if (!kids.length) {
+        y = cursor; cursor += ROW;
+      } else {
+        const ys = kids.map((k) => walk(k, depth + 1));
+        y = (Math.min(...ys) + Math.max(...ys)) / 2;
       }
-      // 只展开本商人的后续任务：跨商人的前置会让同一任务在多个组里重复出现
-      kids.forEach((c) => walk(c, d + 1));
+      pos.set(id, { x: depth * COL, y });
+      return y;
     };
-    // 本组内的起点：前置不在本组（或没有前置）
     arr.filter((t) => !(t.req || []).some((r) => ids.has(r))).forEach((t) => walk(t.id, 0));
-    arr.forEach((t) => { if (!drawn.has(t.id)) walk(t.id, 0); });   // 环状依赖兜底
+    arr.forEach((t) => { if (!pos.get(t.id)) walk(t.id, 0); });
 
-    const folded = S.ttFold.has(tr);
-    const act = arr.filter((t) => S.active.has(t.id) && !S.done.has(t.id)).length;
-    const grpDone = arr.filter((t) => S.done.has(t.id)).length;
-    html += `<div class="tt-group">
-      <div class="tt-gh" data-tr="${esc(tr)}">
-        <span class="tt-caret">${folded ? "▸" : "▾"}</span>
-        <b>${esc(S.traders[tr] || "?")}</b>
-        <span class="tt-gn">已完成 ${grpDone}/${arr.length}</span>
-        ${act ? `<span class="tt-ga">进行中 ${act}</span>` : ""}
-      </div>
-      <div class="tt-rows${folded ? " hidden" : ""}">${rows.join("")}</div>
-    </div>`;
+    const maxDepth = Math.max(0, ...[...pos.values()].filter(Boolean).map((p) => p.x / COL));
+    const w = (maxDepth + 1) * COL + 30;
+    worldW = Math.max(worldW, w + 24);
+    blocks.push({ tr, arr, ids, pos, h: Math.max(cursor, ROW) + 28, w });
   });
-  html += "</div>";
+
+  let html = '<div class="ttc-toolbar">'
+    + '<span class="ttc-hint">滚轮缩放 · 拖动平移 · 点节点看详情</span>'
+    + '<button data-zoom="-">−</button><button data-zoom="+">＋</button>'
+    + '<button data-zoom="reset">适应</button><span class="ttc-zoom">100%</span></div>'
+    + '<div class="ttc-viewport" id="ttc-vp"><div class="ttc-world" id="ttc-world">';
+
+  // SVG 连线层 + 节点
+  let edgesSvg = "";
+  let nodesHtml = "";
+  blocks.forEach((b) => {
+    const top = yBase;
+    nodesHtml += `<div class="ttc-band" data-y="${top}" style="top:${top - 26}px" title="点击跳到这个商人">${esc(S.traders[b.tr] || "?")}
+      <i>${b.arr.length} 个 · 已完成 ${b.arr.filter((t) => S.done.has(t.id)).length}</i></div>`;
+    b.arr.forEach((t) => {
+      const p = b.pos.get(t.id);
+      if (!p) return;
+      const st = S.done.has(t.id) ? "done" : S.active.has(t.id) ? "on" : "";
+      const here = cur ? taskPts(t, cur).length : 0;
+      const mapTag = here ? `<b>${here}</b>` : (cur && onMap(t, cur) ? '<b class="np">·</b>' : "");
+      nodesHtml += `<div class="ttc-node ${st}" data-id="${t.id}" title="${esc(t.n)} · Lv.${t.lv}"
+        style="left:${p.x + 12}px;top:${top + p.y}px">${esc(t.n.length > 14 ? t.n.slice(0, 14) + "…" : t.n)}${mapTag}</div>`;
+      (ch.get(t.id) || []).forEach((c) => {
+        if (!b.ids.has(c)) return;
+        const cp = b.pos.get(c);
+        if (!cp) return;
+        const x1 = p.x + 12 + NW, y1 = top + p.y + NH / 2;
+        const x2 = cp.x + 12, y2 = top + cp.y + NH / 2;
+        const midX = (x1 + x2) / 2;
+        const cls = S.done.has(t.id) && S.done.has(c) ? "done" : "";
+        edgesSvg += `<path class="${cls}" marker-end="url(#ttc-arrow)" d="M${x1} ${y1} C${midX} ${y1} ${midX} ${y2} ${x2} ${y2}"/>`;
+      });
+    });
+    yBase += b.h;
+  });
+
+  html += `<div class="ttc-canvas" style="width:${worldW}px;height:${yBase}px">`
+    + `<svg class="ttc-lines" width="${worldW}" height="${yBase}">`
+    + `<defs><marker id="ttc-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">`
+    + `<path d="M0 0 L8 4 L0 8 z" fill="rgba(200,170,100,.55)"/></marker></defs>`
+    + edgesSvg + `</svg>`
+    + nodesHtml + "</div></div></div>";
   return html;
 }
 
 function bindTaskTree(body) {
-  body.querySelectorAll(".tt-gh").forEach((h) => {
-    h.onclick = () => {
-      const tr = h.dataset.tr;
-      if (S.ttFold.has(tr)) S.ttFold.delete(tr); else S.ttFold.add(tr);
-      localStorage.setItem("atlas_tt_fold", JSON.stringify([...S.ttFold]));
-      renderTasksView();
+  const vp = body.querySelector("#ttc-vp");
+  const world = body.querySelector("#ttc-world");
+  if (vp && world) {
+    let scale = 1, ox = 0, oy = 0, drag = null;
+    const zoomLbl = body.querySelector(".ttc-zoom");
+    const apply = () => {
+      world.style.transform = `translate(${ox}px,${oy}px) scale(${scale})`;
+      if (zoomLbl) zoomLbl.textContent = Math.round(scale * 100) + "%";
+      // 缩得太小就别显示文字了，糊成一片反而看不出结构
+      world.classList.toggle("lod", scale < 0.62);
     };
-  });
-  body.querySelectorAll(".tt-car").forEach((c) => {
-    c.onclick = (e) => {
-      e.stopPropagation();
-      if (c.classList.contains("leaf")) return;
-      const id = c.dataset.id;
-      if (S.ttClosed.has(id)) S.ttClosed.delete(id); else S.ttClosed.add(id);
-      renderTasksView();
+    // 默认 100% 保证可读，直接停在第一个商人那一段
+    (function initView() {
+      scale = 1; ox = 12; oy = 10;
+      apply();
+    })();
+    vp.onwheel = (e) => {
+      e.preventDefault();
+      const rect = vp.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const ns = Math.min(1.6, Math.max(0.25, scale * (e.deltaY > 0 ? 0.9 : 1.1)));
+      ox = mx - (mx - ox) * (ns / scale);
+      oy = my - (my - oy) * (ns / scale);
+      scale = ns; apply();
     };
-  });
-  body.querySelectorAll(".tt-row").forEach((r) => {
-    r.onclick = (e) => {
-      if (e.target.classList.contains("tt-focus")) return;
-      showTaskDetail(r.dataset.id);
+    vp.onmousedown = (e) => {
+      if (e.target.closest(".ttc-node")) return;
+      drag = { x: e.clientX, y: e.clientY, ox, oy };
+      vp.classList.add("dragging");
     };
-  });
-  body.querySelectorAll(".tt-focus").forEach((b) => {
-    b.onclick = (e) => { e.stopPropagation(); goTaskFromTasks(b.dataset.id); };
+    window.addEventListener("mousemove", (e) => {
+      if (!drag) return;
+      ox = drag.ox + (e.clientX - drag.x);
+      oy = drag.oy + (e.clientY - drag.y);
+      apply();
+    });
+    window.addEventListener("mouseup", () => {
+      drag = null;
+      if (vp) vp.classList.remove("dragging");
+    });
+    body.querySelectorAll(".ttc-band").forEach((band) => {
+      band.onclick = () => {
+        const y = +band.dataset.y || 0;
+        ox = 12;
+        oy = 20 - y * scale;      // 把该商人段顶到视口上方
+        apply();
+      };
+    });
+    body.querySelectorAll("[data-zoom]").forEach((b) => {
+      b.onclick = () => {
+        const z = b.dataset.zoom;
+        if (z === "reset") { scale = 1; ox = 0; oy = 0; }
+        else {
+          const ns = Math.min(1.6, Math.max(0.25, scale * (z === "+" ? 1.15 : 0.87)));
+          const rect = vp.getBoundingClientRect();
+          const mx = rect.width / 2, my = rect.height / 2;
+          ox = mx - (mx - ox) * (ns / scale);
+          oy = my - (my - oy) * (ns / scale);
+          scale = ns;
+        }
+        apply();
+      };
+    });
+  }
+  body.querySelectorAll(".ttc-node").forEach((n) => {
+    n.onclick = () => showTaskDetail(n.dataset.id);
   });
 }
 
