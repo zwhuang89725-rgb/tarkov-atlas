@@ -27,6 +27,9 @@ const S = {
   hzSort: "ready",
   tvOnlyMap: false,        // 任务页默认看全部任务，不跟地图筛选联动
   tvShowDone: false,       // 已完成分组默认收起
+  tvTree: localStorage.getItem("atlas_tv_tree") === "1",   // 任务页用任务树展示
+  ttFold: new Set(JSON.parse(localStorage.getItem("atlas_tt_fold") || "[]")),   // 折叠的商人组
+  ttClosed: new Set(),     // 折叠的任务节点（默认全展开）
   filter: { q: "", trader: "", kappa: false, onlyMap: true, hideDone: false },
   layers: {
     extractPmc: true, extractScav: true, extractShared: true, extractTransit: true,
@@ -704,6 +707,126 @@ function drawTaskPins() {
   updateCounts();
 }
 
+/* ---------------- 任务树（按前置关系） ---------------- */
+/* 任务之间有 taskRequirements 前置关系（503 个任务里 203 个有前置，链最深 18 级）。
+   树模式 = 按商人分组，从「在本组里没有前置」的任务开始逐级缩进，一眼看出下一步该做什么。
+   一个任务最多 5 个子任务，所以不会炸成一片。 */
+function taskChildren() {
+  if (S._children) return S._children;
+  const ch = new Map();
+  S.tasks.forEach((t) => (t.req || []).forEach((r) => {
+    if (!S.taskById.has(r)) return;          // 前置不在库里（活动任务等）就断在这里
+    if (!ch.has(r)) ch.set(r, []);
+    ch.get(r).push(t.id);
+  }));
+  return (S._children = ch);
+}
+
+function taskTreeHtml(list, cur) {
+  const inSet = new Set(list.map((t) => t.id));
+  const ch = taskChildren();
+  const st = (t) => (S.done.has(t.id) ? "done" : S.active.has(t.id) ? "on" : "todo");
+  const byTrader = new Map();
+  list.forEach((t) => {
+    const k = t.tr || "?";
+    if (!byTrader.has(k)) byTrader.set(k, []);
+    byTrader.get(k).push(t);
+  });
+  const names = [...byTrader.keys()].sort((a, b) =>
+    (S.traders[a] || "").localeCompare(S.traders[b] || "", "zh"));
+  let html = '<div class="tv-tree">';
+  names.forEach((tr) => {
+    const arr = byTrader.get(tr);
+    const ids = new Set(arr.map((t) => t.id));
+    const rows = [];
+    const drawn = new Set();
+    const walk = (id, d) => {
+      if (drawn.has(id) || !inSet.has(id)) return;
+      drawn.add(id);
+      const t = S.taskById.get(id);
+      if (!t) return;
+      const here = cur ? taskPts(t, cur).length : 0;
+      const kids = (ch.get(id) || []).filter((c) => ids.has(c));   // 只算本商人组内的后续，否则跨组重复渲染
+      const nDone = kids.filter((c) => S.done.has(c)).length;
+      const closed = S.ttClosed.has(id);
+      rows.push(`<div class="tt-row ${st(t)}${kids.length ? " has-kids" : ""}" data-id="${id}" style="--d:${d}">
+        <span class="tt-car${kids.length ? "" : " leaf"}" data-id="${id}">${kids.length ? (closed ? "▸" : "▾") : ""}</span>
+        <span class="tt-dot"></span>
+        <span class="tt-n" title="${esc(t.n)}">${esc(t.n)}${t.k ? '<span class="tv-k">K</span>' : ""}</span>
+        <span class="tt-sub">${kids.length ? `${nDone}/${kids.length}` : ""}</span>
+        <span class="tt-map">${here ? "本图 " + here : (cur && onMap(t, cur) ? '<i class="nopts">无坐标</i>' : "")}</span>
+        <span class="tt-lv">Lv.${t.lv}</span>
+        <button class="tt-focus" data-id="${id}" title="定位到地图">◎</button>
+      </div>`);
+      if (closed) {
+        // 折叠的子孙要标记为已处理，否则会被下面的「兜底渲染」当成根任务又捞出来
+        const hide = (pid) => (ch.get(pid) || []).filter((c) => ids.has(c)).forEach((c) => {
+          if (!drawn.has(c)) { drawn.add(c); hide(c); }
+        });
+        hide(id);
+        return;
+      }
+      // 只展开本商人的后续任务：跨商人的前置会让同一任务在多个组里重复出现
+      kids.forEach((c) => walk(c, d + 1));
+    };
+    // 本组内的起点：前置不在本组（或没有前置）
+    arr.filter((t) => !(t.req || []).some((r) => ids.has(r))).forEach((t) => walk(t.id, 0));
+    arr.forEach((t) => { if (!drawn.has(t.id)) walk(t.id, 0); });   // 环状依赖兜底
+
+    const folded = S.ttFold.has(tr);
+    const act = arr.filter((t) => S.active.has(t.id) && !S.done.has(t.id)).length;
+    const grpDone = arr.filter((t) => S.done.has(t.id)).length;
+    html += `<div class="tt-group">
+      <div class="tt-gh" data-tr="${esc(tr)}">
+        <span class="tt-caret">${folded ? "▸" : "▾"}</span>
+        <b>${esc(S.traders[tr] || "?")}</b>
+        <span class="tt-gn">已完成 ${grpDone}/${arr.length}</span>
+        ${act ? `<span class="tt-ga">进行中 ${act}</span>` : ""}
+      </div>
+      <div class="tt-rows${folded ? " hidden" : ""}">${rows.join("")}</div>
+    </div>`;
+  });
+  html += "</div>";
+  return html;
+}
+
+function bindTaskTree(body) {
+  body.querySelectorAll(".tt-gh").forEach((h) => {
+    h.onclick = () => {
+      const tr = h.dataset.tr;
+      if (S.ttFold.has(tr)) S.ttFold.delete(tr); else S.ttFold.add(tr);
+      localStorage.setItem("atlas_tt_fold", JSON.stringify([...S.ttFold]));
+      renderTasksView();
+    };
+  });
+  body.querySelectorAll(".tt-car").forEach((c) => {
+    c.onclick = (e) => {
+      e.stopPropagation();
+      if (c.classList.contains("leaf")) return;
+      const id = c.dataset.id;
+      if (S.ttClosed.has(id)) S.ttClosed.delete(id); else S.ttClosed.add(id);
+      renderTasksView();
+    };
+  });
+  body.querySelectorAll(".tt-row").forEach((r) => {
+    r.onclick = (e) => {
+      if (e.target.classList.contains("tt-focus")) return;
+      showTaskDetail(r.dataset.id);
+    };
+  });
+  body.querySelectorAll(".tt-focus").forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); goTaskFromTasks(b.dataset.id); };
+  });
+}
+
+/* 从任务页跳到地图并定位（先切视图，等地图可见后 focusTask 再弹详情） */
+function goTaskFromTasks(id) {
+  setView("map");
+  setTimeout(async () => {
+    try { await focusTask(id); } finally { openDetail(id); }
+  }, 120);
+}
+
 /* ---------------- 任务页（局外） ---------------- */
 function renderTasksView() {
   const body = document.getElementById("tv-body");
@@ -755,6 +878,12 @@ function renderTasksView() {
       <span class="m">Lv.${t.lv}${here ? " · 本图" + here : (cur && onMap(t, cur) ? " · 本图无坐标" : "")}</span>
     </div>`;
   };
+
+  if (S.tvTree) {
+    body.innerHTML = taskTreeHtml(list, cur);
+    bindTaskTree(body);
+    return;
+  }
 
   let html = "";
   if (active.length) {
@@ -1288,6 +1417,21 @@ function bindUI() {
     tvOnly.onclick = () => {
       S.tvOnlyMap = !S.tvOnlyMap;
       tvOnly.classList.toggle("on", S.tvOnlyMap);
+      renderTasksView();
+    };
+  }
+  // 任务树 / 列表切换
+  const tvTree = document.getElementById("tv-tree");
+  if (tvTree) {
+    const sync = () => {
+      tvTree.classList.toggle("on", S.tvTree);
+      tvTree.textContent = S.tvTree ? "列表视图" : "任务树";
+    };
+    sync();
+    tvTree.onclick = () => {
+      S.tvTree = !S.tvTree;
+      localStorage.setItem("atlas_tv_tree", S.tvTree ? "1" : "0");
+      sync();
       renderTasksView();
     };
   }
