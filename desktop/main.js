@@ -340,6 +340,15 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
+  // F12 / Ctrl+Shift+I 打开开发者工具（排查界面元素用）
+  win.webContents.on("before-input-event", (e, input) => {
+    if (input.type !== "keyDown") return;
+    const k = String(input.key || "").toLowerCase();
+    if (k === "f12" || (input.control && input.shift && k === "i")) {
+      win.webContents.toggleDevTools();
+      e.preventDefault();
+    }
+  });
   win.webContents.on("console-message", (_e, level, message) => {
     log("console[" + level + "]", String(message).slice(0, 300));
   });
