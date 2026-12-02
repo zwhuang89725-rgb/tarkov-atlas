@@ -311,7 +311,7 @@ body[data-view="hideout"] #layer-card,
 body[data-view="hideout"] #map-strip,
 body[data-view="hideout"] #detail,
 body[data-view="hideout"] .leaflet-control-zoom{display:none !important}
-body[data-view="hideout"] #map{visibility:hidden}
+body[data-view="hideout"] #map{display:none !important}
 
 /* ---------- 藏身处 ---------- */
 .hideout-view{position:fixed;inset:0;z-index:650;background:#0a0c0e;
@@ -370,9 +370,11 @@ body[data-view="tasks"] #layer-card,
 body[data-view="tasks"] #map-strip,
 body[data-view="tasks"] #detail,
 body[data-view="tasks"] .leaflet-control-zoom{display:none !important}
-body[data-view="tasks"] #map{visibility:hidden}
+/* 任务页把地图彻底移出渲染树：只用 visibility:hidden 时 Leaflet 的合成层还在，
+   会和上层固定容器糊在一起，表现为顶部出现列表/统计的重影 */
+body[data-view="tasks"] #map{display:none !important}
 
-.tasks-view{position:fixed;inset:0;z-index:650;background:#0a0c0e;
+.tasks-view{position:fixed;inset:0;z-index:650;background:#0a0c0e;transform:translateZ(0);
   display:flex;flex-direction:column;padding:76px 18px 0;overflow:hidden}
 /* 任务页整页是纯色底，工具栏的玻璃模糊没有意义，反而会在滚动时产生重影/残影 */
 .tasks-view .tv-toolbar.glass,
