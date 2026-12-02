@@ -498,6 +498,18 @@ def main():
                 row["k"] = it["k"]          # 社区俗称，前端用不同样式渲染
             items.append(row)
         landmarks[key] = items
+    # 变体图（夜间工厂/疫区/暗实验室/中心区21+）与主图共用同一套坐标，地主名直接继承，
+    # 否则这些图要么一片空白、要么只有零星撤离点名
+    SHARED = {"night-factory": "factory", "infected-factory": "factory",
+              "the-lab-dark": "the-lab", "infected-lab": "the-lab",
+              "ground-zero-21": "ground-zero"}
+    for key, src in SHARED.items():
+        if key not in landmarks or src not in landmarks:
+            continue
+        merged = {x["n"]: dict(x) for x in landmarks[src]}
+        for x in landmarks[key]:
+            merged.setdefault(x["n"], x)      # 自己独有的（如夜间工厂的监控地堡大门）保留
+        landmarks[key] = list(merged.values())
     dump("landmarks.json", landmarks)
 
     os.makedirs(os.path.join(WEB, "data", "markers"), exist_ok=True)
