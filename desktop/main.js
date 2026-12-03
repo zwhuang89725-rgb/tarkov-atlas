@@ -501,6 +501,30 @@ app.whenReady().then(async () => {
             log("selfcheck eval", code.slice(0, 80), "->", JSON.stringify(r).slice(0, 200));
             await new Promise((r2) => setTimeout(r2, 400));
           }
+          // 自检：--diag 输出底图渲染状态（排查「冷启动地图全黑」这类问题）
+          if (process.argv.includes("--diag")) {
+            const info = await win.webContents.executeJavaScript(
+              `JSON.stringify((function(){
+                 const m = document.getElementById('map');
+                 const c = m ? m.getBoundingClientRect() : null;
+                 const s = m ? m.querySelector('svg') : null;
+                 const r = s ? s.getBoundingClientRect() : null;
+                 const cs = s ? getComputedStyle(s) : null;
+                 return {
+                   contW: c ? Math.round(c.width) : -1, contH: c ? Math.round(c.height) : -1,
+                   svgW: r ? Math.round(r.width) : -1, svgH: r ? Math.round(r.height) : -1,
+                   svgX: r ? Math.round(r.x) : -1, svgY: r ? Math.round(r.y) : -1,
+                   svgAttr: s ? {w: s.getAttribute('width'), h: s.getAttribute('height'), vb: s.getAttribute('viewBox')} : null,
+                   display: cs ? cs.display : null, opacity: cs ? cs.opacity : null,
+                   zoom: (window.ATLAS && window.ATLAS.map) ? window.ATLAS.map.getZoom() : null,
+                   norm: (window.ATLAS && window.ATLAS.current) ? window.ATLAS.current.norm : null,
+                   paths: s ? s.querySelectorAll('path,rect,polygon').length : 0
+                 };
+               })())`
+            ).catch((e) => "DIAG_ERR " + e.message);
+            console.log("DIAG " + info);
+            log("diag", info);
+          }
           const img = await win.webContents.capturePage();
           fs.writeFileSync(out, img.toPNG());
           const dumpArg = process.argv.find((a) => a.startsWith("--dump="));

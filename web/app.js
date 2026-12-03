@@ -324,6 +324,9 @@ function updateCounts() {
 
 /* ---------------- 地图 ---------------- */
 async function openMap(cfg) {
+  // 代次：底图是异步 fetch 的，冷启动时「定位事件」和「boot 打开默认图」可能撞车，
+  // 后完成的旧调用会把 S.base 指到已销毁的 map 上，症状是整张图全黑（切换一次才好）
+  const seq = (S.mapSeq = (S.mapSeq || 0) + 1);
   S.current = cfg;
   S.floor = 0;
   document.querySelectorAll("#map-list button").forEach((b) => {
@@ -354,6 +357,7 @@ async function openMap(cfg) {
   if (cfg.svg) {
     try {
       const txt = await fetch("./maps/" + cfg.svg).then((r) => r.text());
+      if (seq !== S.mapSeq) return;      // 等图期间又切了地图，本次作废
       const doc = new DOMParser().parseFromString(txt, "image/svg+xml");
       const svg = doc.documentElement;
       svg.removeAttribute("width"); svg.removeAttribute("height");
@@ -453,6 +457,7 @@ async function openMap(cfg) {
   S.lmLayer = L.layerGroup().addTo(map);   // 地名单独一层：切楼层时只重画它
   S.zoneLayer = L.layerGroup().addTo(map);
 
+  if (seq !== S.mapSeq) return;        // 建层期间又被切走，别再画了
   await drawAll();
   renderTaskList();
   renderLiveCard();
