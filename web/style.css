@@ -255,6 +255,16 @@ a{color:var(--gold);text-decoration:none}
 }
 .tip.hidden{opacity:0}
 
+/* Alt+点击取点的收集条：避开底部提示条 */
+.geo-badge{
+  position:fixed;left:50%;bottom:56px;transform:translateX(-50%);
+  background:rgba(20,26,32,.94);border:1px solid rgba(78,201,224,.35);border-radius:8px;
+  padding:7px 14px;font-size:12px;color:var(--cyan);z-index:1200;cursor:pointer;
+  box-shadow:0 6px 18px rgba(0,0,0,.5);user-select:none;white-space:nowrap;
+}
+.geo-badge:hover{background:rgba(30,42,50,.98)}
+.geo-badge.hidden{display:none}
+
 /* ---------- 桌面版定位 / 进度面板（注入抽屉） ---------- */
 .loc-status{font-size:12px;line-height:1.55;margin-bottom:7px;word-break:break-all}
 .loc-line.dim{color:var(--dim);font-size:11px}

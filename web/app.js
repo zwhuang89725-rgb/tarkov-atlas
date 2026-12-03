@@ -129,6 +129,52 @@ function tip(msg, ms = 2400) {
   tip._t = setTimeout(() => el.classList.add("hidden"), ms);
 }
 
+/* ---------------- Alt+点击取地名坐标 ----------------
+ * 桌面版里 console 不好复制，所以点一下就写进系统剪贴板，并累计成清单。 */
+const GEO_KEY = "atlas_geo_pts_v1";
+function geoPts() {
+  try { return JSON.parse(localStorage.getItem(GEO_KEY) || "[]"); } catch (e) { return []; }
+}
+function geoSave(list) {
+  try { localStorage.setItem(GEO_KEY, JSON.stringify(list.slice(-200))); } catch (e) {}
+}
+function geoLine(p) {
+  return `{ "n": "这里叫什么？", "x": ${p.x}, "z": ${p.z}, "k": "俗称" }`;
+}
+function copyText(txt) {
+  if (window.atlas && window.atlas.copyText) {
+    return Promise.resolve(window.atlas.copyText(txt)).then((ok) => ok !== false);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(txt).then(() => true).catch(() => false);
+  }
+  return Promise.resolve(false);
+}
+function geoBadgeUpdate() {
+  const el = document.getElementById("geo-badge");
+  if (!el) return;
+  const n = geoPts().length;
+  if (!n) { el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  el.textContent = `已取 ${n} 点 · 单击复制全部 · 双击清空`;
+}
+(function bindGeoBadge() {
+  const el = document.getElementById("geo-badge");
+  if (!el) return;
+  el.addEventListener("click", () => {
+    const list = geoPts();
+    if (!list.length) return;
+    copyText(list.map(geoLine).join("\n")).then((ok) =>
+      tip(ok ? `已复制 ${list.length} 条坐标到剪贴板` : "复制失败：请按 F12 从控制台取", 4000));
+  });
+  el.addEventListener("dblclick", () => {
+    geoSave([]);
+    geoBadgeUpdate();
+    tip("取点清单已清空", 2200);
+  });
+  geoBadgeUpdate();
+})();
+
 /* ---------------- 侧栏：地图 ---------------- */
 function renderMapList() {
   const box = document.getElementById("map-list");
@@ -435,9 +481,17 @@ async function openMap(cfg) {
   map.on("click", (e) => {
     if (!e.originalEvent || !e.originalEvent.altKey) return;
     const x = Math.round(e.latlng.lng * 10) / 10, z = Math.round(e.latlng.lat * 10) / 10;
-    const txt = `{ "n": "这里叫什么？", "x": ${x}, "z": ${z}, "k": "俗称" }`;
+    const p = { x, z };
+    const list = geoPts();
+    list.push(p);
+    geoSave(list);
+    const txt = geoLine(p);
     console.log("[地名坐标]", txt);
-    tip(`坐标 x=${x} z=${z}（已输出到控制台）`, 6000);
+    copyText(txt).then((ok) => {
+      tip(ok ? `已复制 x=${x} z=${z}（累计 ${geoPts().length} 点）`
+             : `坐标 x=${x} z=${z}（复制失败，按 F12 从控制台取）`, 5000);
+    });
+    geoBadgeUpdate();
   });
 
   map.on("zoomend", () => {

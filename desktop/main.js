@@ -1,6 +1,6 @@
 // TarkovAtlas · Electron 主进程
 // 职责：开窗口 / 监视塔科夫截图目录 / 解析文件名坐标 / 推给界面
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -491,6 +491,16 @@ app.whenReady().then(async () => {
               console.log("GUIDE_SNAP_NOWIN");
             }
           }
+          // 自检：--eval="<js>" 执行一段 JS 并打印结果（调试任意界面状态用）
+          const evalArg = process.argv.find((a) => a.startsWith("--eval="));
+          if (evalArg) {
+            const code = evalArg.split("=").slice(1).join("=");
+            const r = await win.webContents.executeJavaScript(`(async () => { return (${code}); })()`)
+              .catch((e) => "EVAL_ERR " + e.message);
+            console.log("EVAL_RESULT " + JSON.stringify(r));
+            log("selfcheck eval", code.slice(0, 80), "->", JSON.stringify(r).slice(0, 200));
+            await new Promise((r2) => setTimeout(r2, 400));
+          }
           const img = await win.webContents.capturePage();
           fs.writeFileSync(out, img.toPNG());
           const dumpArg = process.argv.find((a) => a.startsWith("--dump="));
@@ -722,6 +732,17 @@ function openGuide(url) {
 }
 
 ipcMain.handle("open-guide", (_e, url) => openGuide(url));
+
+// 写系统剪贴板（Alt+点击取地名坐标用；渲染层在沙箱里拿不到 electron.clipboard）
+ipcMain.handle("copy-text", (_e, text) => {
+  try {
+    clipboard.writeText(String(text == null ? "" : text));
+    return true;
+  } catch (e) {
+    log("copy-text fail", String(e));
+    return false;
+  }
+});
 
 // ---------- 任务进度 IPC ----------
 ipcMain.handle("log-env", () => logEnv());
