@@ -36,7 +36,18 @@
 - https://www.electronjs.org ｜ 许可：MIT
 - 仅作为桌面壳运行时使用，相关二进制不随本仓库分发
 
-## 6. Escape from Tarkov
+## 6. 攻略与刷新点（eftarkov 中文 Wiki）
+
+- 站点：https://www.eftarkov.com ｜ B 站：https://space.bilibili.com/393480563
+- 作者：**大傻**（「逃离塔科夫中文 Wiki」，站点页脚 © 2022-2026）
+- 本项目使用：
+  - 任务详情里的「攻略」入口，直接跳转到该站对应的任务页
+  - `config/eft_points.json` 中的任务刷新点位置，取自该站任务页标注，并按地图与楼层
+    校准换算为游戏世界坐标（换算与合并由本项目完成）
+- 该站内容版权归作者所有。本项目以 MIT 发布时**不包含**该站的图片、文字等原始内容，
+  引用的是位置坐标与链接；如要商用或大规模再分发，请先联系作者取得许可。
+
+## 7. Escape from Tarkov
 
 - 《逃离塔科夫》及相关名称、美术、地图、任务数据版权归 Battlestate Games Limited 所有
 - 本项目为**非官方**爱好者工具，与 Battlestate Games 无任何隶属或授权关系

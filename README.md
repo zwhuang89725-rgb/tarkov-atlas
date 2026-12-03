@@ -156,6 +156,9 @@ scripts/sync-windows.sh  把构建结果同步到另一台 Windows（可选）
 - **SVG 底图**：Shebuka / [tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps)，
   **CC BY-NC-SA 4.0**（署名—非商业—相同方式共享）。因此：本项目**不得用于商业用途**，
   转载/修改请保留署名并以相同许可分发底图
+- **攻略与刷新点**：引自 [eftarkov 中文 Wiki](https://www.eftarkov.com)（作者
+  [大傻](https://space.bilibili.com/393480563)）。任务详情里的「攻略」按钮跳转到该站对应任务页；
+  `config/eft_points.json` 的刷新点位置取自该站标注，坐标换算与世界坐标校准由本项目完成
 - **游戏内容**：Escape from Tarkov 及其素材版权归 Battlestate Games。本项目为非官方工具，
   与本作开发/发行方无关，不含任何游戏内实景截图与客户端资源
 
