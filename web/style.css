@@ -566,6 +566,9 @@ body[data-view="tasks"] #map{display:none !important}
 .dt-wiki:hover{background:rgba(78,201,224,.12)}
 .dt-wiki.dev{color:var(--gold);border-color:rgba(210,170,90,.28);margin-left:-4px}
 .dt-wiki.dev:hover{background:rgba(210,170,90,.12)}
+/* ↗ 小按钮：用系统浏览器打开 */
+.dt-wiki.ext{font-size:12px;padding:1px 7px;line-height:1.5;margin-left:-4px;opacity:.7}
+.dt-wiki.ext:hover{opacity:1}
 .dt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
 .dt-cards>div{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.07);border-radius:6px;padding:8px 10px}
 .dt-cards label{display:block;font-size:10.5px;color:var(--dim-2);margin-bottom:3px}

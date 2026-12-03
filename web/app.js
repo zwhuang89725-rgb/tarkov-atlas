@@ -1192,7 +1192,8 @@ function taskDetailHtml(id) {
     <button class="close" data-act="close">×</button>
     <div class="dt-head">
       <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
-      ${t.id ? `<button class="dt-wiki" data-act="wiki" data-url="https://www.eftarkov.com/task/${esc(t.id)}" title="打开 eftarkov 中文攻略（引用大傻哥的攻略，含刷新点位置）">攻略</button>` : ""}
+      ${t.id ? `<button class="dt-wiki" data-act="guide" data-url="https://www.eftarkov.com/task/${esc(t.id)}" title="在应用内打开 eftarkov 中文攻略（引用大傻哥的攻略，含刷新点位置）">攻略</button>` : ""}
+      ${t.id ? `<button class="dt-wiki ext" data-act="wiki" data-url="https://www.eftarkov.com/task/${esc(t.id)}" title="用默认浏览器打开">↗</button>` : ""}
     </div>
     <div class="dt-cards">
       <div><label>最低 PMC 等级</label><b>${t.lv || "—"}</b></div>
@@ -1249,6 +1250,18 @@ function openLink(url) {
   window.open(url, "_blank", "noopener");
 }
 
+// 攻略：桌面版开应用内窗口（打游戏时放旁边对照），网页版退回新标签
+function openGuide(url) {
+  if (!url) return;
+  if (window.atlas && window.atlas.openGuide) {
+    Promise.resolve(window.atlas.openGuide(url)).then((ok) => {
+      if (ok === false) openLink(url);
+    }).catch(() => openLink(url));
+    return;
+  }
+  window.open(url, "_blank", "noopener");
+}
+
 // 绑定详情里的按钮（地图浮层与任务页详情共用）
 function bindDetailActions(box, id) {
   box.querySelectorAll("[data-act]").forEach((b) => {
@@ -1257,6 +1270,10 @@ function bindDetailActions(box, id) {
       const act = b.dataset.act;
       if (act === "close") {
         box.classList.add("hidden");
+        return;
+      }
+      if (act === "guide") {
+        openGuide(b.dataset.url);
         return;
       }
       if (act === "wiki") {

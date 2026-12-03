@@ -20,6 +20,7 @@ const STARTER_TASKS = new Set([
 ]);
 
 let win = null;
+let guideWin = null;   // 攻略内嵌窗口（打开 eftarkov 这类外站）
 let watchDir = null;
 let watcher = null;
 let lastFile = null;
@@ -471,6 +472,25 @@ app.whenReady().then(async () => {
             console.log("CLICK_RESULT " + r);
             await new Promise((r2) => setTimeout(r2, 1200));
           }
+          // 自检：--open-guide=<任务ID|url> 打开攻略内嵌窗口，并单独截子窗口的图
+          const guideArg = process.argv.find((a) => a.startsWith("--open-guide="));
+          if (guideArg) {
+            const gval = guideArg.split("=").slice(1).join("=");
+            const gurl = /^https?:/i.test(gval) ? gval : `https://www.eftarkov.com/task/${gval}`;
+            openGuide(gurl);
+            await new Promise((r) => setTimeout(r, 9000));
+            if (guideWin && !guideWin.isDestroyed()) {
+              try {
+                const gi = await guideWin.webContents.capturePage();
+                const gpath = out.replace(/\.png$/i, "-guide.png");
+                fs.writeFileSync(gpath, gi.toPNG());
+                console.log("GUIDE_SNAP_OK " + gpath + " url=" + guideWin.webContents.getURL());
+                log("guide snap", gpath, guideWin.webContents.getURL());
+              } catch (e) { log("guide snap fail", String(e)); }
+            } else {
+              console.log("GUIDE_SNAP_NOWIN");
+            }
+          }
           const img = await win.webContents.capturePage();
           fs.writeFileSync(out, img.toPNG());
           const dumpArg = process.argv.find((a) => a.startsWith("--dump="));
@@ -652,6 +672,56 @@ ipcMain.handle("open-external", (_e, url) => {
   if (!/^https?:\/\//i.test(u)) return Promise.resolve(false);
   return openExternalSafe(u);
 });
+
+/* ---------- 攻略内嵌窗口 ----------
+ * 打游戏时看攻略是要「放旁边对照」，所以默认在应用内开独立窗口；
+ * 站点挂掉 / 需要登录态时，界面上的 ↗ 按钮仍可交给系统浏览器。
+ * 安全口径：无 preload、nodeIntegration=false、contextIsolation、sandbox、独立分区。
+ */
+const GUIDE_HOST = "eftarkov.com";
+function openGuide(url) {
+  const u = String(url || "");
+  if (!/^https?:\/\//i.test(u)) return false;
+  if (guideWin && !guideWin.isDestroyed()) {
+    guideWin.loadURL(u).catch(() => {});
+    if (guideWin.isMinimized()) guideWin.restore();
+    guideWin.focus();
+    return true;
+  }
+  guideWin = new BrowserWindow({
+    width: 1120, height: 860, minWidth: 720, minHeight: 560,
+    backgroundColor: "#161616",
+    title: "攻略",
+    autoHideMenuBar: true,
+    parent: win || undefined,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      partition: "persist:guide",   // 独立 cookie：站内登录一次，之后还在
+    },
+  });
+  guideWin.setMenuBarVisibility(false);
+  // 站内链接在本窗口跳转；站外链接交系统浏览器，免得攻略窗变成浏览器
+  guideWin.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (!/^https?:\/\//i.test(target)) return { action: "deny" };
+    if (target.includes(GUIDE_HOST)) { guideWin.loadURL(target).catch(() => {}); return { action: "deny" }; }
+    openExternalSafe(target);
+    return { action: "deny" };
+  });
+  guideWin.webContents.on("did-finish-load", () => {
+    log("guide loaded", guideWin.webContents.getURL());
+  });
+  guideWin.webContents.on("did-fail-load", (_e, code, desc, failedUrl, isMainFrame) => {
+    if (isMainFrame) log("guide fail-load", code, desc, failedUrl);
+  });
+  guideWin.on("closed", () => { guideWin = null; });
+  guideWin.loadURL(u).catch((err) => log("guide loadURL error", String(err)));
+  return true;
+}
+
+ipcMain.handle("open-guide", (_e, url) => openGuide(url));
 
 // ---------- 任务进度 IPC ----------
 ipcMain.handle("log-env", () => logEnv());
