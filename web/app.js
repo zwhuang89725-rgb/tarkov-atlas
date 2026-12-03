@@ -533,6 +533,7 @@ function applyFloor() {
       g.style.opacity = on ? (isActive ? "1" : "0.28") : "";
     });
   });
+  renderLandmarks();      // 地名按层显示：SVG 图切层同样要重画
 }
 
 /* ---------------- 点位绘制 ---------------- */
@@ -637,7 +638,8 @@ function renderLandmarks() {
   if (!all.length) { updateCounts(); return; }
   const layered = all.some((p) => p.f);
   const tag = floorTag();
-  const list = layered ? all.filter((p) => (p.f || "") === tag) : all;
+  // f="*" 的地名（撤离点）不分楼层，任何一层都显示
+  const list = layered ? all.filter((p) => p.f === "*" || (p.f || "") === tag) : all;
   const placed = [];   // 同一处的多个地名（海岸线那几个攀岩通道）要上下错开，否则叠成一团
   list.forEach((p) => {
     const major = p.r === 1;   // r=1 只是字更大更亮，不再隐藏：地名任何缩放都常显

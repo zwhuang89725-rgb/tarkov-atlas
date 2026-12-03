@@ -648,12 +648,14 @@ def main():
     landmarks = {}
     for key, mk in markers.items():
         seen, items = set(), []
+        extract_names = {(e.get("n") or "").strip() for e in mk.get("extracts") or []}
         for e in mk.get("extracts") or []:
             n = (e.get("n") or "").strip()
             if not n or n in seen:
                 continue
             seen.add(n)
-            items.append({"n": n, "x": round(e["x"], 1), "z": round(e["z"], 1), "r": 2})
+            # f="*"：撤离点不分楼层，任何一层都显示（否则切到 2F 出口全消失）
+            items.append({"n": n, "x": round(e["x"], 1), "z": round(e["z"], 1), "r": 2, "f": "*"})
         # 人工地名 18 游戏单位以内的「撤离点名」让位（同一个门口挂两行字会叠在一起）。
         # 注意：只能删自动项，人工地名之间不能互相删——曾经把灯塔的「度假村」被后来的
         # 「网球场」（相距 8 单位）挤掉了，图上的主要地名凭空消失
@@ -668,6 +670,8 @@ def main():
                 row["k"] = it["k"]          # 社区俗称，前端用不同样式渲染
             if it.get("f"):
                 row["f"] = str(it["f"])     # 楼层：2=2F、u=地下，不填=地面
+            elif it["n"] in extract_names:
+                row["f"] = "*"              # 人工地名与撤离点同名 → 同样不分楼层
             items.append(row)
         landmarks[key] = items
     # 变体图（夜间工厂/疫区/暗实验室/中心区21+）与主图共用同一套坐标，地主名直接继承，
