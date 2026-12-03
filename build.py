@@ -485,9 +485,29 @@ def main():
             })(t.get("finishRewards") or {}),
         })
 
+    # 合并 eftarkov 攻略点位（人工标注的刷新点，本地私有数据，不进开源仓库）
+    gp_path = os.path.join(ROOT, "config", "eft_points.json")
+    if os.path.exists(gp_path):
+        try:
+            gp = json.load(open(gp_path, encoding="utf-8")).get("points") or {}
+        except Exception as exc:
+            gp = {}
+            print(f"[3.5/4] 攻略点位读取失败，跳过：{exc}")
+        by_id = {t["id"]: t for t in out_tasks}
+        added, touched = 0, set()
+        for tid, pts in gp.items():
+            t = by_id.get(tid)
+            if not t:
+                continue
+            for p in pts:
+                t["z"].append({"map": p["map"], "x": p["x"], "z": p["z"],
+                               "type": "guide", "obj": p.get("obj") or ""})
+                added += 1
+                touched.add(tid)
+        print(f"[3.5/4] 合并攻略点位 {added} 个，涉及 {len(touched)} 个任务")
+
     traders = {tid: (traders_zh.get(tid + " Nickname") or traders_zh.get(tid + " name") or tid)
                for tid in {t["tr"] for t in out_tasks if t.get("tr")}}
-
     print("[3.6/4] 编译藏身处")
     hideout_raw = fetch("hideout")["data"]
     hz_station_name = {}

@@ -688,15 +688,18 @@ function drawTaskPins() {
     const done = S.done.has(t.id);
     const color = done ? "#5a636c" : t.k ? "#c8aa64" : "#4ec9e0";
     pts.forEach((z, i) => {
+      const guide = z.type === "guide";
       const m = L.marker(ll(z.x, z.z), {
         icon: L.divIcon({
-          className: "task-pin",
+          className: "task-pin" + (guide ? " guide" : ""),
           html: `<div class="tp${done ? " done" : ""}" style="--c:${color}"></div>`,
-          iconSize: [18, 18], iconAnchor: [9, 9],
+          iconSize: [guide ? 14 : 18, guide ? 14 : 18],
+          iconAnchor: [guide ? 7 : 9, guide ? 7 : 9],
         }),
         keyboard: false,
       });
-      m.bindTooltip(t.n + (pts.length > 1 ? ` (${i + 1}/${pts.length})` : "") + (done ? " ✓" : ""));
+      m.bindTooltip(t.n + (pts.length > 1 ? ` (${i + 1}/${pts.length})` : "") + (done ? " ✓" : "")
+        + (guide ? `<br><span style="opacity:.75">攻略刷新点${z.obj ? "：" + esc(z.obj) : ""}</span>` : ""));
       m.on("click", () => { openDetail(t.id); focusTask(t.id); });
       m.addTo(S.zoneLayer);
       n++;
@@ -1189,8 +1192,7 @@ function taskDetailHtml(id) {
     <button class="close" data-act="close">×</button>
     <div class="dt-head">
       <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
-      ${t.wiki ? `<button class="dt-wiki" data-act="wiki" data-url="${esc(t.wiki)}" title="在系统浏览器打开 Fandom Wiki（英文攻略）">Wiki</button>` : ""}
-      ${t.id ? `<button class="dt-wiki dev" data-act="wiki" data-url="https://tarkov.dev/task/${esc(t.id)}" title="在系统浏览器打开 tarkov.dev 任务页（国内可直连）">tarkov.dev</button>` : ""}
+      ${t.id ? `<button class="dt-wiki" data-act="wiki" data-url="https://www.eftarkov.com/task/${esc(t.id)}" title="在系统浏览器打开 eftarkov 中文攻略（含刷新点位置）">攻略</button>` : ""}
     </div>
     <div class="dt-cards">
       <div><label>最低 PMC 等级</label><b>${t.lv || "—"}</b></div>
