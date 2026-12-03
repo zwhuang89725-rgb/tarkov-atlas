@@ -666,6 +666,8 @@ def main():
             row = {"n": it["n"], "x": it["x"], "z": it["z"], "r": it.get("r", 1)}
             if it.get("k"):
                 row["k"] = it["k"]          # 社区俗称，前端用不同样式渲染
+            if it.get("f"):
+                row["f"] = str(it["f"])     # 楼层：2=2F、u=地下，不填=地面
             items.append(row)
         landmarks[key] = items
     # 变体图（夜间工厂/疫区/暗实验室/中心区21+）与主图共用同一套坐标，地主名直接继承，

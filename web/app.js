@@ -441,6 +441,7 @@ async function openMap(cfg) {
 
   S.hlLayer = L.layerGroup().addTo(map);
   S.markerLayer = L.layerGroup().addTo(map);
+  S.lmLayer = L.layerGroup().addTo(map);   // 地名单独一层：切楼层时只重画它
   S.zoneLayer = L.layerGroup().addTo(map);
 
   await drawAll();
@@ -516,6 +517,7 @@ function applyFloor() {
   // 瓦片图：换瓦片地址即可
   if (S.isTile) {
     if (active && active.tile && S.base && S.base.setUrl) S.base.setUrl(active.tile, false);
+    renderLandmarks();      // 地名按层显示：切层要重画
     return;
   }
   const show = new Set([active.id]);
@@ -610,13 +612,32 @@ async function drawAll() {
   updateCounts();
 }
 
+/* 当前楼层语义标签：""=地面，"2"/"3"=对应楼层，"u"=地下 */
+function floorTag() {
+  const list = S.floorList || [];
+  if (!list.length) return "";
+  const a = list[Math.max(0, Math.min(S.floor, list.length - 1))] || {};
+  const s = String(a.label || "") + " " + String(a.id || "");
+  if (/地下|technical|basement|underground/i.test(s)) return "u";
+  const m = String(a.label || "").match(/^(\d+)F$/);
+  if (m) return m[1];
+  return "";
+}
+
 /* 中文地名：撤离点名自动生成 + 人工校对的建筑名。
-   r=1 主要（任何缩放都显示、字大一号），r=2 次要（放大一级后才出现，避免小地图糊成一片） */
+   r=1 主要（字号大一号、金色），r=2 次要；k="俗称" 用青绿斜体区分。
+   f 是楼层（不填=地面）：只有当这张图有分层地名时才按当前层过滤，
+   否则（海关/立交桥这类）维持全显示，避免切 2F 时地名凭空全没。 */
 function renderLandmarks() {
-  if (!S.markerLayer) return;
-  if (!S.layers.landmarks) return;
-  const list = (S.landmarks && S.landmarks[S.current.norm]) || [];
-  if (!list.length) return;
+  if (!S.lmLayer) return;
+  S.lmLayer.clearLayers();
+  S.counts.landmarks = 0;
+  if (!S.layers.landmarks) { updateCounts(); return; }
+  const all = (S.landmarks && S.landmarks[S.current.norm]) || [];
+  if (!all.length) { updateCounts(); return; }
+  const layered = all.some((p) => p.f);
+  const tag = floorTag();
+  const list = layered ? all.filter((p) => (p.f || "") === tag) : all;
   const placed = [];   // 同一处的多个地名（海岸线那几个攀岩通道）要上下错开，否则叠成一团
   list.forEach((p) => {
     const major = p.r === 1;   // r=1 只是字更大更亮，不再隐藏：地名任何缩放都常显
@@ -633,8 +654,9 @@ function renderLandmarks() {
       }),
       keyboard: false,
       interactive: false,   // 文字不挡地图点击
-    }).addTo(S.markerLayer);
+    }).addTo(S.lmLayer);
   });
+  updateCounts();
 }
 
 /* ---------------- 任务标点 ---------------- */
