@@ -31,7 +31,7 @@ const S = {
   ttClosed: new Set(),     // 折叠的任务节点（默认全展开）
   filter: { q: "", trader: "", kappa: false, onlyMap: true, hideDone: false },
   layers: {
-    extractPmc: true, extractScav: true, extractShared: true, extractTransit: true,
+    extractPmc: true, extractScav: true, extractShared: true, extractTransit: true, btrStops: true,
     spawnPmc: false, spawnScav: false, spawnBoss: false,
     taskPins: true, containers: false, locks: true, hazards: true,
     landmarks: true,
@@ -70,6 +70,7 @@ const LAYERS = [
     { k: "extractScav", label: "Scav 撤离", icon: "extract_scav.png" },
     { k: "extractShared", label: "共享撤离", icon: "extract_shared.png" },
     { k: "extractTransit", label: "转移点", icon: "extract_transit.png" },
+    { k: "btrStops", label: "BTR 停靠点", icon: "btr_stop.png" },
   ]},
   { g: "刷新点", items: [
     { k: "spawnPmc", label: "PMC 出生点", icon: "spawn_pmc.png" },
@@ -250,7 +251,7 @@ function closeDrawer() {
 }
 
 /* ---------------- 侧栏：图层 ---------------- */
-const CORE_LAYERS = ["extractPmc", "extractScav", "extractShared", "taskPins", "landmarks", "locks", "hazards"];
+const CORE_LAYERS = ["extractPmc", "extractScav", "extractShared", "btrStops", "taskPins", "landmarks", "locks", "hazards"];
 
 function renderLayerPanel() {
   const box = document.getElementById("layer-panel");
@@ -300,6 +301,14 @@ function renderLayerPanel() {
 }
 
 function updateCounts() {
+  // 先按图层清单清一遍：切到没有该要素的图时（比如海关没有 BTR 停靠点），
+  // 不能把上一张图的计数留在面板上
+  LAYERS.forEach((g) => g.items.forEach((it) => {
+    if (!(it.k in S.counts)) {
+      const el = document.querySelector(`[data-cnt="${it.k}"]`);
+      if (el) el.textContent = "";
+    }
+  }));
   Object.entries(S.counts).forEach(([k, v]) => {
     const el = document.querySelector(`[data-cnt="${k}"]`);
     if (el) el.textContent = v ? v : "";
@@ -561,6 +570,12 @@ async function drawAll() {
     const file = e.f === "pmc" ? "extract_pmc.png" : e.f === "scav" ? "extract_scav.png" : "extract_shared.png";
     const facZh = e.f === "pmc" ? "PMC撤离点" : e.f === "scav" ? "Scav撤离点" : "合作撤离点";
     add(e.x, e.z, file, 26, `${e.n}（${facZh}）`);
+  });
+
+  (mk.btrStops || []).forEach((b) => {
+    if (!S.layers.btrStops) return;
+    S.counts.btrStops = (S.counts.btrStops || 0) + 1;
+    add(b.x, b.z, "btr_stop.png", 24, "BTR 停靠点 · " + b.n);
   });
 
   mk.transits.forEach((t) => {

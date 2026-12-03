@@ -299,8 +299,16 @@ def main():
         transits = [{"x": t["position"]["x"], "z": t["position"]["z"],
                      "to": map_cn(t["map"]) if t.get("map") in maps else t.get("map")}
                     for t in (m.get("transits") or [])]
+        # BTR 停靠点（只有森林 8 个、街区 6 个）：名字是 locale key，如
+        # Trading/Dialog/PlayerTaxi/Woods/p5/Name，游戏简中里是「USEC检查站」这种
+        btr = []
+        for b in (m.get("btrStops") or []):
+            raw = b.get("name") or ""
+            nm = loc_idx.get(_lk(raw)) or loc_idx.get(raw) or raw
+            btr.append({"n": nm, "x": round(b["x"], 1), "z": round(b["z"], 1)})
         markers[norm] = {"extracts": exts, "spawns": spawns, "containers": containers,
-                         "locks": locks, "hazards": hazards, "transits": transits}
+                         "locks": locks, "hazards": hazards, "transits": transits,
+                         "btrStops": btr}
 
         # 下载 SVG 底图
         svg_file = None
