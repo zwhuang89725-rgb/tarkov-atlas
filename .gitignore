@@ -11,6 +11,7 @@ tarkov-dev-src/
 
 # ---- 依赖与运行产物 ----
 node_modules/
+desktop/dist/
 package-lock.json
 *.log
 *.tmp
