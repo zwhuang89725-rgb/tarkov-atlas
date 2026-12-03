@@ -271,6 +271,15 @@ a{color:var(--gold);text-decoration:none}
 /* ---------- 点位 / 玩家 ---------- */
 .mk img{display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.75))}
 .mk:hover img{transform:scale(1.18);transition:.1s}
+/* 任务定位追踪：指南针标记 + 外圈呼吸光（替代原来不显眼的细白圈） */
+.task-focus{background:none;border:0}
+.task-focus .tf{position:relative;width:34px;height:34px;
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.75));animation:tfPop .3s ease-out both}
+.task-focus .tf svg{width:100%;height:100%;display:block}
+.task-focus .tf::after{content:"";position:absolute;inset:-9px;border-radius:50%;
+  border:2px solid rgba(120,200,255,.85);animation:tfPulse 1.9s ease-out infinite}
+@keyframes tfPulse{0%{transform:scale(.7);opacity:.95}70%{opacity:.25}100%{transform:scale(1.5);opacity:0}}
+@keyframes tfPop{from{transform:scale(.55);opacity:0}to{transform:scale(1);opacity:1}}
 .task-pin{background:none;border:0}
 .task-pin .tp{width:13px;height:13px;border-radius:50%;
   background:color-mix(in srgb, var(--c) 40%, transparent);

@@ -1401,8 +1401,20 @@ async function focusTask(id) {
   if (!zs.length) { tip("该任务无坐标点位"); return; }
   S.hlLayer.clearLayers();
   const pts = zs.map((z) => ll(z.x, z.z));
-  pts.forEach((p) => L.circleMarker(p, {
-    radius: 15, color: "#fff", weight: 2, opacity: .85, fillOpacity: .1, interactive: false,
+  // 定位标记用「指南针」图标（白盘 + 深蓝环 + 红针），比原来的细白圈显眼得多，
+  // 外圈带一圈呼吸光，切过去一眼就能找到
+  pts.forEach((p) => L.marker(p, {
+    icon: L.divIcon({
+      className: "task-focus",
+      html: `<div class="tf"><svg viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r="15.5" fill="#f7fbff" stroke="#1d3f7a" stroke-width="4.5"/>
+        <circle cx="20" cy="20" r="10.5" fill="none" stroke="#1d3f7a" stroke-width="1.1" opacity=".5"/>
+        <path d="M20 8.8 L23.8 21.4 L20 19 L16.2 21.4 Z" fill="#e0433a"/>
+        <path d="M20 31.2 L16.2 18.6 L20 21 L23.8 18.6 Z" fill="#95a0b0"/>
+      </svg></div>`,
+      iconSize: [34, 34], iconAnchor: [17, 17],
+    }),
+    interactive: false, keyboard: false, zIndexOffset: 800,
   }).addTo(S.hlLayer));
   if (pts.length === 1) S.map.setView(pts[0], Math.max(3, S.map.getZoom()));
   else S.map.fitBounds(L.latLngBounds(pts).pad(0.4));
