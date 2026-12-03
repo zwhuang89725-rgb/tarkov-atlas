@@ -753,8 +753,13 @@ function drawTaskPins() {
       const guide = z.type === "guide";
       // 官方任务点默认就用指南针图标（白盘 + 配色外环 + 红针），比小圆点醒目的多；
       // 攻略刷新点仍用空心小方框，两种来源一眼能分开
+      // 两种来源都用指南针：官方点位 22px 实线外环；攻略刷新点 18px 虚线外环（略小、能分辨）
       const pinHtml = guide
-        ? `<div class="tp${done ? " done" : ""}" style="--c:${color}"></div>`
+        ? `<div class="tp cp gd${done ? " done" : ""}" style="--c:${color}"><svg viewBox="0 0 40 40">
+             <circle cx="20" cy="20" r="15.5" fill="#eef6ff" stroke="var(--c)" stroke-width="3.6" stroke-dasharray="4.5 3.6"/>
+             <path d="M20 9 L23.4 21 L20 18.8 L16.6 21 Z" fill="${done ? "#8b949e" : "#e0433a"}"/>
+             <path d="M20 31 L16.6 18.8 L20 21 L23.4 18.8 Z" fill="#9aa5b4"/>
+           </svg></div>`
         : `<div class="tp cp${done ? " done" : ""}" style="--c:${color}"><svg viewBox="0 0 40 40">
              <circle cx="20" cy="20" r="15.5" fill="#f7fbff" stroke="var(--c)" stroke-width="4.5"/>
              <path d="M20 8.8 L23.8 21.4 L20 19 L16.2 21.4 Z" fill="${done ? "#8b949e" : "#e0433a"}"/>
@@ -764,8 +769,8 @@ function drawTaskPins() {
         icon: L.divIcon({
           className: "task-pin" + (guide ? " guide" : ""),
           html: pinHtml,
-          iconSize: guide ? [14, 14] : [22, 22],
-          iconAnchor: guide ? [7, 7] : [11, 11],
+          iconSize: guide ? [18, 18] : [22, 22],
+          iconAnchor: guide ? [9, 9] : [11, 11],
         }),
         keyboard: false,
       });
