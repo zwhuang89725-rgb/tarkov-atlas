@@ -32,13 +32,13 @@ const S = {
   filter: { q: "", trader: "", kappa: false, onlyMap: true, hideDone: false },
   layers: {
     extractPmc: true, extractScav: true, extractShared: true, extractTransit: true, btrStops: true,
-    spawnPmc: false, spawnScav: false, spawnBoss: false,
+    spawnPmc: false, spawnScav: false, spawnBoss: false, spawnCultist: false,
     taskPins: true, locks: true, hazards: true, landmarks: true,
     // 容器按组分；默认全关，避免一开就几百个图标
     "c_保险箱": false, "c_夹克衫": false, "c_机箱": false, "c_尸体": false, "c_抽屉": false,
     "c_旅行包": false, "c_彩蛋点": false, "c_医疗物资": false, "c_物资箱": false,
     "c_工具箱": false, "c_收银机": false, "c_手雷箱": false, "c_武器箱": false, "c_其他": false,
-    switches: false, stationary: false, loose: false,
+    switches: false, stationary: false, loose: false, season: false,
   },
   counts: {},
   floor: 0,
@@ -80,6 +80,7 @@ const LAYERS = [
     { k: "spawnScav", label: "Scav", icon: "spawn_scav.png" },
     { k: "spawnPmc", label: "Bot PMC", icon: "spawn_pmc.png" },
     { k: "spawnBoss", label: "Boss", icon: "spawn_boss.png" },
+    { k: "spawnCultist", label: "邪教徒", icon: "spawn_cultist-priest.png" },
   ]},
   { g: "任务", items: [
     { k: "taskPins", label: "任务标点", icon: "quest_objective.png" },
@@ -100,6 +101,9 @@ const LAYERS = [
     { k: "c_手雷箱", label: "手雷箱", icon: "container_grenade-box.png" },
     { k: "c_武器箱", label: "武器箱", icon: "container_weapon-box.png" },
     { k: "c_其他", label: "其他容器", icon: "container_crate.png" },
+  ]},
+  { g: "赛季文件", items: [
+    { k: "season", label: "赛季文件刷点", icon: "season_file.png" },
   ]},
   { g: "其他", items: [
     { k: "locks", label: "钥匙门", icon: "key.png" },
@@ -620,12 +624,19 @@ async function drawAll() {
     add(t.x, t.z, "extract_transit.png", 26, "转移 → " + (t.to || ""));
   });
 
+  const SPAWN_META = {
+    boss: { key: "spawnBoss", file: "spawn_boss.png", label: "Boss" },
+    cultist: { key: "spawnCultist", file: "spawn_cultist-priest.png", label: "邪教徒" },
+    pmc: { key: "spawnPmc", file: "spawn_pmc.png", label: "Bot PMC" },
+    scav: { key: "spawnScav", file: "spawn_scav.png", label: "Scav" },
+    all: { key: "spawnPmc", file: "spawn_pmc.png", label: "出生点" },
+  };
   mk.spawns.forEach((s) => {
-    const key = s.k === "boss" ? "spawnBoss" : s.k === "scav" ? "spawnScav" : "spawnPmc";
-    if (!S.layers[key]) return;
-    S.counts[key] = (S.counts[key] || 0) + 1;
-    const file = key === "spawnBoss" ? "spawn_boss.png" : key === "spawnScav" ? "spawn_scav.png" : "spawn_pmc.png";
-    add(s.x, s.z, file, 16, null);
+    const meta = SPAWN_META[s.k] || SPAWN_META.scav;
+    if (!S.layers[meta.key]) return;
+    S.counts[meta.key] = (S.counts[meta.key] || 0) + 1;
+    // 悬停显示是哪个 Boss（如「Boss · Shturman（森林之王）」）
+    add(s.x, s.z, meta.file, 16, s.bn ? meta.label + " · " + s.bn : meta.label);
   });
 
   // 容器：按分组各自一个开关
@@ -647,6 +658,12 @@ async function drawAll() {
     if (!S.layers.stationary) return;
     S.counts.stationary = (S.counts.stationary || 0) + 1;
     add(w.x, w.z, "stationarygun.png", 21, w.n || "固定武器");
+  });
+
+  (mk.season || []).forEach((p) => {
+    if (!S.layers.season) return;
+    S.counts.season = (S.counts.season || 0) + 1;
+    add(p.x, p.z, "season_file.png", 18, "赛季文件 · " + (p.n || "文档"));
   });
 
   (mk.loose || []).forEach((l) => {

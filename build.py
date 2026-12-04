@@ -22,6 +22,15 @@ os.makedirs(os.path.join(WEB, "icons"), exist_ok=True)
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+# BOSS 中文/通用名（locale 里只有部分，其余用社区常用写法）
+BOSS_CN = {
+    "bossKojaniy": "Shturman（森林之王）", "bossKnight": "Knight", "bossPartisan": "Partisan",
+    "sectantPriest": "邪教徒牧师", "sectantWarrior": "邪教徒战士",
+    "bossKilla": "Killa", "bossGluhar": "Glukhar", "bossBully": "Reshala",
+    "bossSanitar": "Sanitar", "bossTagilla": "Tagilla", "bossKolontay": "Kollontay",
+    "bossZryachiy": "Zryachiy", "bossBoar": "Boar", "bossKaban": "Kaban", "bossStorm": "Storm",
+}
+
 BASE = "https://json.tarkov.dev/regular/"
 FILES = ["maps", "maps_zh", "tasks", "tasks_zh", "items_zh", "traders_zh"]
 
@@ -293,12 +302,26 @@ def main():
                 return gname
         return "其他"
 
+    # 赛季文件（通行证文件）点位：从 eftarkov 地图页反解，坐标见 config/eft_season.json
+    season_path = os.path.join(ROOT, "config", "eft_season.json")
+    season_all = {}
+    if os.path.exists(season_path):
+        season_all = json.load(open(season_path, encoding="utf-8")).get("points") or {}
+
     out_maps, markers = [], {}
     for mid, m in maps.items():
         norm = m["normalizedName"]
         cfg = cfg_by_key.get(norm)
         if not cfg:
             continue
+        # 出生点：把 bosses[].spawnLocations 的 zone 与 spawn 的 zoneName 对上，
+        # 就能知道这个点是哪个 BOSS 刷的（tarkov.dev 的 spawn 本身只有 boss/bot 这种粗分类）
+        zone2mob = {}
+        for b in (m.get("bosses") or []):
+            for loc in (b.get("spawnLocations") or []):
+                if loc.get("name"):
+                    zone2mob[loc["name"]] = b.get("mob")
+
         exts = []
         for e in (m.get("extracts") or []):
             nm = extract_cn(e.get("name"))
@@ -313,10 +336,15 @@ def main():
         spawns = []
         for s in (m.get("spawns") or []):
             cats = s.get("categories") or []
+            mob = zone2mob.get(s.get("zoneName"))
             kind = "boss" if "boss" in cats else ("pmc" if "botpmc" in cats else "scav")
+            if mob in ("sectantPriest", "sectantWarrior"):
+                kind = "cultist"          # 邪教徒单独一类
             if s.get("sides") and "all" in s["sides"]:
                 kind = "all"
-            spawns.append({"k": kind, "x": s["position"]["x"], "z": s["position"]["z"]})
+            spawns.append({"k": kind, "x": round(s["position"]["x"], 1), "z": round(s["position"]["z"], 1),
+                           "b": mob or None,
+                           "bn": BOSS_CN.get(mob) if (mob and kind in ("boss", "cultist")) else None})
         # 容器按「玩家叫法」分组，图层面板里一组一个开关
         containers = {}
         for c in (m.get("lootContainers") or []):
@@ -367,7 +395,7 @@ def main():
         markers[norm] = {"extracts": exts, "spawns": spawns, "containers": containers,
                          "locks": locks, "hazards": hazards, "transits": transits,
                          "btrStops": btr, "switches": switches, "stationary": stationary,
-                         "loose": loose}
+                         "loose": loose, "season": season_all.get(norm) or []}
 
         # 下载 SVG 底图
         svg_file = None
