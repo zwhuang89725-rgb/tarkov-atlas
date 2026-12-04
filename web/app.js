@@ -646,11 +646,23 @@ async function drawAll() {
     all: { key: "spawnPmc", file: "spawn_pmc.png", label: "出生点" },
   };
   mk.spawns.forEach((s) => {
+    // Boss/邪教徒不用 spawn 的粗分类，改用 bossSpawns（每个点都带具体 BOSS 名）
+    if (s.k === "boss" || s.k === "cultist") return;
     const meta = SPAWN_META[s.k] || SPAWN_META.scav;
     if (!S.layers[meta.key]) return;
     S.counts[meta.key] = (S.counts[meta.key] || 0) + 1;
-    // 悬停显示是哪个 Boss（如「Boss · Shturman（森林之王）」）
     add(s.x, s.z, meta.file, 16, s.bn ? meta.label + " · " + s.bn : meta.label);
+  });
+
+  // BOSS / 邪教徒：来自 bosses[].spawnLocations[].positions，名字与刷新率都齐全
+  (mk.bossSpawns || []).forEach((b) => {
+    const cultist = /sectant/i.test(b.b || "");
+    const key = cultist ? "spawnCultist" : "spawnBoss";
+    if (!S.layers[key]) return;
+    S.counts[key] = (S.counts[key] || 0) + 1;
+    const pct = (b.ch != null) ? " · 刷新 " + Math.round(b.ch * 100) + "%" : "";
+    add(b.x, b.z, cultist ? "spawn_cultist-priest.png" : "spawn_boss.png", 16,
+        (cultist ? "邪教徒 · " : "Boss · ") + (b.bn || "未知") + pct);
   });
 
   // 容器：按分组各自一个开关

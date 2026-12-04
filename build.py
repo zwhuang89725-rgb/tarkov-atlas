@@ -29,6 +29,7 @@ BOSS_CN = {
     "bossKilla": "Killa", "bossGluhar": "Glukhar", "bossBully": "Reshala",
     "bossSanitar": "Sanitar", "bossTagilla": "Tagilla", "bossKolontay": "Kollontay",
     "bossZryachiy": "Zryachiy", "bossBoar": "Boar", "bossKaban": "Kaban", "bossStorm": "Storm",
+    "exUsecFree": "前 USEC", "PmcBot": "PMC 机器人", "Sentry": "哨兵",
 }
 
 BASE = "https://json.tarkov.dev/regular/"
@@ -333,6 +334,18 @@ def main():
                 "x": e["position"]["x"], "z": e["position"]["z"],
                 "o": [[p["x"], p["z"]] for p in (e.get("outline") or [])][:24],
             })
+        # BOSS 点位：bosses[].spawnLocations[].positions 本身带 mob，比 spawn 的
+        # boss/bot 粗分类准得多（每个点都知道是哪个 BOSS 刷的）
+        boss_pts = []
+        for b in (m.get("bosses") or []):
+            mob = b.get("mob")
+            nm = BOSS_CN.get(mob) or mob
+            for loc in (b.get("spawnLocations") or []):
+                ch = loc.get("chance")
+                for pos in (loc.get("positions") or []):
+                    boss_pts.append({"x": round(pos["x"], 1), "z": round(pos["z"], 1),
+                                     "b": mob, "bn": nm, "ch": ch})
+
         spawns = []
         for s in (m.get("spawns") or []):
             cats = s.get("categories") or []
@@ -395,7 +408,8 @@ def main():
         markers[norm] = {"extracts": exts, "spawns": spawns, "containers": containers,
                          "locks": locks, "hazards": hazards, "transits": transits,
                          "btrStops": btr, "switches": switches, "stationary": stationary,
-                         "loose": loose, "season": season_all.get(norm) or []}
+                         "loose": loose, "season": season_all.get(norm) or [],
+                         "bossSpawns": boss_pts}
 
         # 下载 SVG 底图
         svg_file = None
