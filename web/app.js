@@ -728,30 +728,19 @@ async function drawAll() {
 }
 
 /* ---------------- 三狗追踪（独立页面） ----------------
- * 只读展示 eftarkov 的社区上报（三狗最近出现在哪）+ 三档刷率。桌面版才有数据。
+ * 只读展示 eftarkov 的社区上报（三狗最近出现在哪）+ 三档刷率。
+ * 站点有四个分页：PVE本地 / PVE线上 / PVP / 赛季，默认看 PVE本地（自己主要玩 PVE）。
  */
 const GOON_MAP_CN = { customs: "海关", woods: "森林", lighthouse: "灯塔", shoreline: "海岸线" };
 const GOON_RATE_KEYS = ["PVP", "PVE", "赛季"];
+const GOON_SCOPES = ["pve_local", "pve_online", "pvp", "season"];
+let goonData = null;
+let goonScope = localStorage.getItem("atlas_goon_scope") || "pve_local";
 
-async function renderGoonPage(force) {
-  const box = document.getElementById("goon-body");
-  if (!box) return;
-  if (!(window.atlas && window.atlas.getGoon)) {
-    box.innerHTML = '<div class="goon-empty">三狗追踪需要桌面版：网页版拿不到 eftarkov 的上报数据。</div>';
-    return;
-  }
-  box.innerHTML = '<div class="goon-empty">加载中…</div>';
-  let d = null;
-  try { d = await window.atlas.getGoon(force); } catch (e) { d = null; }
-  if (!d || d.error || !(d.reports || []).length) {
-    box.innerHTML = '<div class="goon-empty">暂时拿不到上报数据（网络或站点问题），稍后再点刷新。</div>';
-    return;
-  }
-
-  const rates = d.rates || {};
+function goonRatesTable(rates) {
   const modes = GOON_RATE_KEYS.filter((m) => rates[m]);
   const mapKeys = ["customs", "woods", "lighthouse", "shoreline"];
-  const rateTable = `
+  return `
     <div class="goon-block">
       <h3>三狗刷新率</h3>
       <table class="goon-rates">
@@ -765,22 +754,56 @@ async function renderGoonPage(force) {
       </table>
       <p class="goon-note">刷率是「这一局三狗会不会出现」的概率，不是刷新点位置的概率。三狗 = Knight + Big Pipe + Bird Eye，一起刷。</p>
     </div>`;
+}
 
-  const rows = (d.reports || []).map((x) => `
+function goonReportsBlock(reports) {
+  const tabs = GOON_SCOPES.map((k) => {
+    const r = reports[k];
+    if (!r) return "";
+    return `<button class="goon-tab${k === goonScope ? " on" : ""}" data-scope="${k}">${esc(r.label)}</button>`;
+  }).join("");
+  const cur = reports[goonScope] || { label: "", rows: [] };
+  const rows = (cur.rows || []).map((x) => `
     <tr><td>${esc(x.map)}</td><td>${esc(x.env || "")}</td><td>${esc(x.by || "")}</td><td>${esc(x.time || "")}</td></tr>`).join("");
-  const reportTable = `
+  return `
     <div class="goon-block">
-      <h3>最新上报（PVP）</h3>
+      <div class="goon-tabs">${tabs}</div>
       <table class="goon-reports">
         <thead><tr><th>地图</th><th>环境</th><th>上报人</th><th>时间</th></tr></thead>
-        <tbody>${rows}</tbody>
+        <tbody>${rows || '<tr><td colspan="4" class="goon-empty">这个分页暂时没有上报</td></tr>'}</tbody>
       </table>
       <p class="goon-note">来自 eftarkov 玩家的手动上报，仅供参考。本工具不上报、不写入对方站点。</p>
     </div>`;
+}
 
+async function renderGoonPage(force) {
+  const box = document.getElementById("goon-body");
+  if (!box) return;
+  if (!(window.atlas && window.atlas.getGoon)) {
+    box.innerHTML = '<div class="goon-empty">三狗追踪需要桌面版：网页版拿不到 eftarkov 的上报数据。</div>';
+    return;
+  }
+  if (force || !goonData) {
+    box.innerHTML = '<div class="goon-empty">加载中…</div>';
+    let d = null;
+    try { d = await window.atlas.getGoon(force); } catch (e) { d = null; }
+    if (!d || d.error || !d.reports) {
+      box.innerHTML = '<div class="goon-empty">暂时拿不到上报数据（网络或站点问题），稍后再点刷新。</div>';
+      return;
+    }
+    goonData = d;
+  }
+  const d = goonData;
   const when = d.fetchedAt ? new Date(d.fetchedAt).toLocaleString("zh-CN", { hour12: false }) : "";
-  box.innerHTML = `<div class="goon-grid">${rateTable}${reportTable}</div>
+  box.innerHTML = `<div class="goon-grid">${goonRatesTable(d.rates || {})}${goonReportsBlock(d.reports)}</div>
     <div class="goon-foot">抓取时间：${esc(when)}${d._cached ? "（缓存）" : ""}</div>`;
+  box.querySelectorAll(".goon-tab").forEach((b) => {
+    b.onclick = () => {
+      goonScope = b.dataset.scope;
+      localStorage.setItem("atlas_goon_scope", goonScope);
+      renderGoonPage(false);
+    };
+  });
 }
 
 /* 当前楼层语义标签：""=地面，"2"/"3"=对应楼层，"u"=地下 */

@@ -32,26 +32,42 @@ function parseGoon(html) {
   return { reports: rows, rates, fetchedAt: Date.now() };
 }
 
-function fetchGoon(cacheMs = 10 * 60 * 1000) {
+// 站点的四个分页：PVE本地 / PVE线上 / PVP / 赛季
+const SCOPES = [
+  { key: "pve_local", label: "PVE本地", url: "https://www.eftarkov.com/goon?mode=pve&report_scope=pve_local" },
+  { key: "pve_online", label: "PVE线上", url: "https://www.eftarkov.com/goon?mode=pve&report_scope=pve_online" },
+  { key: "pvp", label: "PVP", url: "https://www.eftarkov.com/goon" },
+  { key: "season", label: "赛季", url: "https://www.eftarkov.com/goon?mode=season&report_scope=season" },
+];
+
+function getHtml(url) {
   return new Promise((resolve) => {
-    const req = https.get(URL_GOON, {
+    const req = https.get(url, {
       headers: { "User-Agent": UA, Referer: "https://www.eftarkov.com/", "Accept-Language": "zh-CN,zh;q=0.9" },
       timeout: 12000,
     }, (res) => {
       let buf = "";
       res.setEncoding("utf8");
       res.on("data", (d) => { buf += d; });
-      res.on("end", () => {
-        try {
-          resolve(parseGoon(buf));
-        } catch (e) {
-          resolve({ error: String(e) });
-        }
-      });
+      res.on("end", () => resolve(buf));
     });
-    req.on("error", (e) => resolve({ error: String(e) }));
-    req.on("timeout", () => { req.destroy(); resolve({ error: "timeout" }); });
+    req.on("error", () => resolve(""));
+    req.on("timeout", () => { req.destroy(); resolve(""); });
   });
+}
+
+async function fetchGoon() {
+  const pages = await Promise.all(SCOPES.map((s) => getHtml(s.url)));
+  let rates = {};
+  const reports = {};
+  SCOPES.forEach((s, i) => {
+    const d = parseGoon(pages[i] || "");
+    if (Object.keys(d.rates).length) rates = d.rates;
+    reports[s.key] = { label: s.label, rows: d.reports };
+  });
+  const total = Object.values(reports).reduce((n, r) => n + r.rows.length, 0);
+  if (!total) return { error: "no data" };
+  return { rates, reports, fetchedAt: Date.now() };
 }
 
 // 单文件自测：node goon.js /tmp/goon.html
