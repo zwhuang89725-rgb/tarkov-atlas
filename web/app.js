@@ -732,6 +732,7 @@ async function drawAll() {
  * 站点有四个分页：PVE本地 / PVE线上 / PVP / 赛季，默认看 PVE本地（自己主要玩 PVE）。
  */
 const GOON_MAP_CN = { customs: "海关", woods: "森林", lighthouse: "灯塔", shoreline: "海岸线" };
+const GOON_CN_TO_NORM = Object.fromEntries(Object.entries(GOON_MAP_CN).map(([k, v]) => [v, k]));
 const GOON_RATE_KEYS = ["PVP", "PVE", "赛季"];
 const GOON_SCOPES = ["pve_local", "pve_online", "pvp", "season"];
 let goonData = null;
@@ -763,8 +764,14 @@ function goonReportsBlock(reports) {
     return `<button class="goon-tab${k === goonScope ? " on" : ""}" data-scope="${k}">${esc(r.label)}</button>`;
   }).join("");
   const cur = reports[goonScope] || { label: "", rows: [] };
-  const rows = (cur.rows || []).map((x) => `
-    <tr><td>${esc(x.map)}</td><td>${esc(x.env || "")}</td><td>${esc(x.by || "")}</td><td>${esc(x.time || "")}</td></tr>`).join("");
+  const rows = (cur.rows || []).map((x) => {
+    const norm = GOON_CN_TO_NORM[x.map];
+    // 地图名可点：跳到地图页并打开对应地图
+    const cell = norm
+      ? `<td><a class="goon-map-link" data-map="${norm}" title="在地图上打开${esc(x.map)}">${esc(x.map)}</a></td>`
+      : `<td>${esc(x.map)}</td>`;
+    return `<tr>${cell}<td>${esc(x.env || "")}</td><td>${esc(x.by || "")}</td><td>${esc(x.time || "")}</td></tr>`;
+  }).join("");
   return `
     <div class="goon-block">
       <div class="goon-tabs">${tabs}</div>
@@ -797,6 +804,15 @@ async function renderGoonPage(force) {
   const when = d.fetchedAt ? new Date(d.fetchedAt).toLocaleString("zh-CN", { hour12: false }) : "";
   box.innerHTML = `<div class="goon-grid">${goonRatesTable(d.rates || {})}${goonReportsBlock(d.reports)}</div>
     <div class="goon-foot">抓取时间：${esc(when)}${d._cached ? "（缓存）" : ""}</div>`;
+  box.querySelectorAll(".goon-map-link").forEach((a) => {
+    a.onclick = async (e) => {
+      e.stopPropagation();
+      const cfg = S.maps.find((m) => m.norm === a.dataset.map);
+      if (!cfg) return;
+      setView("map");
+      await openMap(cfg);
+    };
+  });
   box.querySelectorAll(".goon-tab").forEach((b) => {
     b.onclick = () => {
       goonScope = b.dataset.scope;

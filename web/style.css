@@ -637,3 +637,7 @@ body[data-view="tasks"] #map{display:none !important}
   border-radius:7px;padding:5px 11px;font-size:11.5px;cursor:pointer;font-family:inherit}
 .goon-tab:hover{color:var(--txt);border-color:rgba(255,255,255,.2)}
 .goon-tab.on{background:rgba(200,170,100,.16);border-color:var(--gold);color:var(--gold)}
+
+/* 三狗上报里的地图名：点了直接跳到那张地图 */
+.goon-map-link{color:var(--cyan);text-decoration:none;cursor:pointer;border-bottom:1px dashed rgba(78,201,224,.45)}
+.goon-map-link:hover{color:#8fe3f5;border-bottom-color:#8fe3f5}
