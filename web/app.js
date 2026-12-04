@@ -660,7 +660,8 @@ async function drawAll() {
     const key = cultist ? "spawnCultist" : "spawnBoss";
     if (!S.layers[key]) return;
     S.counts[key] = (S.counts[key] || 0) + 1;
-    const pct = (b.ch != null) ? " · 刷新 " + Math.round(b.ch * 100) + "%" : "";
+    // ch 是「本图每局出现概率」（整数百分比），不是刷新点权重
+    const pct = (b.ch != null) ? " · 本图刷率 " + b.ch + "%" : "";
     add(b.x, b.z, cultist ? "spawn_cultist-priest.png" : "spawn_boss.png", 16,
         (cultist ? "邪教徒 · " : "Boss · ") + (b.bn || "未知") + pct);
   });

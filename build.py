@@ -307,6 +307,13 @@ def main():
                 return gname
         return "其他"
 
+    # BOSS 刷率：每个战局该 BOSS 出现的概率（来自 eftarkov /spawn 表），
+    # 不能用 spawnLocations[].chance —— 那是「刷新点权重」，不是出现概率
+    rates_path = os.path.join(ROOT, "config", "boss_rates.json")
+    boss_rates = {}
+    if os.path.exists(rates_path):
+        boss_rates = json.load(open(rates_path, encoding="utf-8")).get("rates") or {}
+
     # 赛季文件（通行证文件）点位：从 eftarkov 地图页反解，坐标见 config/eft_season.json
     season_path = os.path.join(ROOT, "config", "eft_season.json")
     season_all = {}
@@ -344,11 +351,11 @@ def main():
         for b in (m.get("bosses") or []):
             mob = b.get("mob")
             nm = BOSS_CN.get(mob) or mob
+            rate = (boss_rates.get(norm) or {}).get(mob)
             for loc in (b.get("spawnLocations") or []):
-                ch = loc.get("chance")
                 for pos in (loc.get("positions") or []):
                     boss_pts.append({"x": round(pos["x"], 1), "z": round(pos["z"], 1),
-                                     "b": mob, "bn": nm, "ch": ch})
+                                     "b": mob, "bn": nm, "ch": rate})
 
         spawns = []
         for s in (m.get("spawns") or []):
