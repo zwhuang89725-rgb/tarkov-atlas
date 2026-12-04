@@ -494,7 +494,6 @@ async function openMap(cfg) {
 
   if (seq !== S.mapSeq) return;        // 建层期间又被切走，别再画了
   await drawAll();
-  renderGoon();
   renderTaskList();
   renderLiveCard();
   closeDetail();
@@ -728,25 +727,60 @@ async function drawAll() {
   updateCounts();
 }
 
-/* ---------------- 三狗追踪 ----------------
- * 只读展示 eftarkov 的社区上报（最近三狗出现在哪），桌面版才有（网页版跨域拿不到） */
-const GOON_MAP_KEY = { customs: "海关", woods: "森林", lighthouse: "灯塔", shoreline: "海岸线" };
-async function renderGoon() {
-  const box = document.getElementById("goon-card");
+/* ---------------- 三狗追踪（独立页面） ----------------
+ * 只读展示 eftarkov 的社区上报（三狗最近出现在哪）+ 三档刷率。桌面版才有数据。
+ */
+const GOON_MAP_CN = { customs: "海关", woods: "森林", lighthouse: "灯塔", shoreline: "海岸线" };
+const GOON_RATE_KEYS = ["PVP", "PVE", "赛季"];
+
+async function renderGoonPage(force) {
+  const box = document.getElementById("goon-body");
   if (!box) return;
-  if (!(window.atlas && window.atlas.getGoon)) { box.classList.add("hidden"); return; }
-  let d;
-  try { d = await window.atlas.getGoon(); } catch (e) { d = null; }
-  if (!d || d.error || !(d.reports || []).length) { box.classList.add("hidden"); return; }
-  const cur = (S.current && S.current.norm) || "";
-  const pvp = (d.rates && d.rates.PVP) || {};
-  const rate = pvp[cur] != null ? pvp[cur] : null;
-  const rows = (d.reports || []).slice(0, 3).map((x) =>
-    `<div class="g-row"><b>${esc(x.map)}</b><i>${esc(x.env || "")}</i><span>${esc(x.time)}</span></div>`).join("");
-  box.innerHTML = `<div class="g-head">三狗追踪<span class="g-src">eftarkov 上报</span></div>
-    ${rate != null ? `<div class="g-rate">本图 PVP 刷率 <b>${rate}%</b></div>` : ""}
-    <div class="g-list">${rows}</div>`;
-  box.classList.remove("hidden");
+  if (!(window.atlas && window.atlas.getGoon)) {
+    box.innerHTML = '<div class="goon-empty">三狗追踪需要桌面版：网页版拿不到 eftarkov 的上报数据。</div>';
+    return;
+  }
+  box.innerHTML = '<div class="goon-empty">加载中…</div>';
+  let d = null;
+  try { d = await window.atlas.getGoon(force); } catch (e) { d = null; }
+  if (!d || d.error || !(d.reports || []).length) {
+    box.innerHTML = '<div class="goon-empty">暂时拿不到上报数据（网络或站点问题），稍后再点刷新。</div>';
+    return;
+  }
+
+  const rates = d.rates || {};
+  const modes = GOON_RATE_KEYS.filter((m) => rates[m]);
+  const mapKeys = ["customs", "woods", "lighthouse", "shoreline"];
+  const rateTable = `
+    <div class="goon-block">
+      <h3>三狗刷新率</h3>
+      <table class="goon-rates">
+        <thead><tr><th>模式</th>${mapKeys.map((k) => `<th>${GOON_MAP_CN[k]}</th>`).join("")}</tr></thead>
+        <tbody>
+          ${modes.map((m) => `<tr><th>${m}</th>${mapKeys.map((k) => {
+            const v = rates[m][k];
+            return `<td class="${typeof v === "number" && v >= 50 ? "hi" : ""}">${v != null ? v + "%" : "—"}</td>`;
+          }).join("")}</tr>`).join("")}
+        </tbody>
+      </table>
+      <p class="goon-note">刷率是「这一局三狗会不会出现」的概率，不是刷新点位置的概率。三狗 = Knight + Big Pipe + Bird Eye，一起刷。</p>
+    </div>`;
+
+  const rows = (d.reports || []).map((x) => `
+    <tr><td>${esc(x.map)}</td><td>${esc(x.env || "")}</td><td>${esc(x.by || "")}</td><td>${esc(x.time || "")}</td></tr>`).join("");
+  const reportTable = `
+    <div class="goon-block">
+      <h3>最新上报（PVP）</h3>
+      <table class="goon-reports">
+        <thead><tr><th>地图</th><th>环境</th><th>上报人</th><th>时间</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p class="goon-note">来自 eftarkov 玩家的手动上报，仅供参考。本工具不上报、不写入对方站点。</p>
+    </div>`;
+
+  const when = d.fetchedAt ? new Date(d.fetchedAt).toLocaleString("zh-CN", { hour12: false }) : "";
+  box.innerHTML = `<div class="goon-grid">${rateTable}${reportTable}</div>
+    <div class="goon-foot">抓取时间：${esc(when)}${d._cached ? "（缓存）" : ""}</div>`;
 }
 
 /* 当前楼层语义标签：""=地面，"2"/"3"=对应楼层，"u"=地下 */
@@ -1201,8 +1235,10 @@ function setView(v) {
   });
   const hz = document.getElementById("hideout-view");
   const tv = document.getElementById("tasks-view");
+  const gv = document.getElementById("goon-view");
   if (hz) hz.classList.toggle("hidden", v !== "hideout");
   if (tv) tv.classList.toggle("hidden", v !== "tasks");
+  if (gv) gv.classList.toggle("hidden", v !== "goon");
 
   // 非地图视图时，把 #map 整块从 DOM 里摘掉：
   // 只靠 CSS 隐藏（visibility/display）时 Leaflet 的合成层仍可能在上层留下旧画面重影，
@@ -1223,6 +1259,7 @@ function setView(v) {
 
   if (v === "hideout") renderHideout();
   else if (v === "tasks") { renderTraderBar(); renderTasksView(); }
+  else if (v === "goon") renderGoonPage();
   else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
   updateProgress();
   toggleMapPop(false);
@@ -1757,6 +1794,8 @@ function bindUI() {
   document.querySelectorAll(".viewtabs button").forEach((b) => {
     b.onclick = () => setView(b.dataset.view);
   });
+  const gr = document.getElementById("goon-refresh");
+  if (gr) gr.onclick = () => renderGoonPage(true);
   const hzSort = document.getElementById("hz-sort");
   if (hzSort) hzSort.onclick = () => {
     S.hzSort = S.hzSort === "ready" ? "name" : "ready";

@@ -606,15 +606,27 @@ body[data-view="tasks"] #map{display:none !important}
 .dt-obj-items .itm img{width:44px;height:44px;object-fit:contain;border-radius:4px;background:rgba(255,255,255,.04)}
 .dt-obj-items .itm i{font-style:normal;font-size:11px;color:var(--dim)}
 
-/* ---- 三狗追踪（社区上报） ---- */
-.goon-card{position:absolute;left:16px;bottom:394px;width:224px;z-index:600;padding:9px 11px}
-.goon-card .g-head{display:flex;align-items:center;justify-content:space-between;
-  font-size:11px;letter-spacing:.8px;color:var(--txt);margin-bottom:6px}
-.goon-card .g-src{font-size:9px;color:var(--dim-2);letter-spacing:0}
-.goon-card .g-rate{font-size:11px;color:var(--dim);margin-bottom:5px}
-.goon-card .g-rate b{color:var(--gold);font-variant-numeric:tabular-nums}
-.goon-card .g-list{display:flex;flex-direction:column;gap:3px}
-.goon-card .g-row{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
-.goon-card .g-row b{color:var(--txt);font-weight:600;min-width:34px}
-.goon-card .g-row i{font-style:normal;font-size:9.5px;color:var(--dim-2);opacity:.8}
-.goon-card .g-row span{margin-left:auto;font-size:10px;color:var(--dim-2)}
+/* ---- 三狗追踪 独立页面 ---- */
+.goon-view{position:fixed;inset:0;z-index:650;background:#0a0c0e;
+  display:flex;flex-direction:column;padding:76px 26px 22px;overflow:hidden}
+.goon-page-head{flex:0 0 auto;display:flex;align-items:flex-end;justify-content:space-between;
+  gap:12px;margin-bottom:16px}
+.goon-page-head h2{margin:0;font-size:17px;color:var(--gold);letter-spacing:.5px}
+.goon-page-head p{margin:4px 0 0;font-size:11.5px;color:var(--dim-2)}
+.goon-page-body{flex:1;min-height:0;overflow:auto}
+.goon-grid{display:grid;grid-template-columns:minmax(320px,1fr) minmax(360px,1.2fr);gap:18px;max-width:1180px}
+@media (max-width:980px){.goon-grid{grid-template-columns:1fr}}
+.goon-block{background:rgba(19,25,30,.9);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.goon-block h3{margin:0 0 10px;font-size:12px;letter-spacing:1px;color:var(--dim-2);font-weight:500}
+.goon-rates,.goon-reports{width:100%;border-collapse:collapse;font-size:12px}
+.goon-rates th,.goon-rates td,.goon-reports th,.goon-reports td{
+  padding:7px 9px;text-align:left;border-bottom:1px solid rgba(255,255,255,.06)}
+.goon-rates thead th,.goon-reports thead th{font-size:10.5px;color:var(--dim-2);font-weight:500;letter-spacing:.6px}
+.goon-rates tbody th{color:var(--dim);font-weight:500}
+.goon-rates td{color:var(--txt);font-variant-numeric:tabular-nums}
+.goon-rates td.hi{color:var(--gold);font-weight:600}
+.goon-reports tbody td{color:var(--dim)}
+.goon-reports tbody td:first-child{color:var(--txt)}
+.goon-note{margin:10px 0 0;font-size:10.5px;line-height:1.6;color:var(--dim-2)}
+.goon-empty{font-size:12px;color:var(--dim);padding:20px 4px}
+.goon-foot{margin-top:14px;font-size:10.5px;color:var(--dim-2)}

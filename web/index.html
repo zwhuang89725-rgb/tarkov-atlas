@@ -30,6 +30,7 @@
     <button data-view="map" class="on">地图</button>
     <button data-view="tasks">任务</button>
     <button data-view="hideout">藏身处</button>
+    <button data-view="goon">三狗追踪</button>
   </div>
 
   <div id="floor-bar" class="floor-bar hidden"></div>
@@ -162,9 +163,19 @@
   <div id="hz-grid" class="hz-grid"></div>
 </section>
 
+<!-- ============ 三狗追踪（社区上报，只读） ============ -->
+<section id="goon-view" class="goon-view hidden">
+  <div class="goon-page-head">
+    <div>
+      <h2>三狗追踪</h2>
+      <p>数据来自 eftarkov 社区上报（只读）· 自动缓存 10 分钟</p>
+    </div>
+    <button id="goon-refresh" class="chip">刷新</button>
+  </div>
+  <div id="goon-body" class="goon-page-body"></div>
+</section>
+
 <div id="detail" class="detail hidden"></div>
-<!-- 三狗追踪：社区上报（仅桌面版） -->
-<div id="goon-card" class="goon-card glass hidden"></div>
 <div id="tip" class="tip">载入中…</div>
 
 <script src="./vendor/leaflet.js"></script>

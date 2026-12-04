@@ -774,8 +774,10 @@ ipcMain.handle("copy-text", (_e, text) => {
  * 自己不做上报：那是社区玩法，本地只有一个用户没有意义。
  */
 let goonCache = null;
-ipcMain.handle("goon", async () => {
-  if (goonCache && Date.now() - (goonCache._t || 0) < 10 * 60 * 1000) return goonCache;
+ipcMain.handle("goon", async (_e, force) => {
+  if (!force && goonCache && Date.now() - (goonCache._t || 0) < 10 * 60 * 1000) {
+    return { ...goonCache, _cached: true };
+  }
   const d = await fetchGoon();
   d._t = Date.now();
   if (!d.error) goonCache = d;
