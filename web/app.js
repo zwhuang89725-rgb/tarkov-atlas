@@ -195,7 +195,12 @@ function renderMapList() {
     b.textContent = m.name;
     b.title = m.name;
     b.dataset.key = m.key + "|" + m.norm;
-    b.onclick = () => openMap(m);
+    // 在任务 / 藏身处 / 三狗追踪页面选地图时，必须先把视图切回地图页，
+    // 否则 openMap 只是重建了隐藏着的地图，用户看到的还是原来的页面
+    b.onclick = () => {
+      if (S.view !== "map") setView("map");
+      openMap(m);
+    };
     box.appendChild(b);
   });
   document.getElementById("maps-count").textContent = S.maps.length + " 张";
