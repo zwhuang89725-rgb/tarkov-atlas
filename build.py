@@ -30,6 +30,10 @@ BOSS_CN = {
     "bossSanitar": "Sanitar", "bossTagilla": "Tagilla", "bossKolontay": "Kollontay",
     "bossZryachiy": "Zryachiy", "bossBoar": "Boar", "bossKaban": "Kaban", "bossStorm": "Storm",
     "exUsecFree": "前 USEC", "PmcBot": "PMC 机器人", "Sentry": "哨兵",
+    # 三狗（The Goons）：数据里只挂 bossKnight 一个 mob，实际是 Knight + Big Pipe + Bird Eye 一起刷
+    "bossKnight": "三狗（Knight / Big Pipe / Bird Eye）",
+    "ExUsec": "前 USEC", "pmcBotBlackDiv": "黑师 PMC",
+    "bossBullyBlackDiv": "黑师头目", "bossWedge": "Wedge",
 }
 
 BASE = "https://json.tarkov.dev/regular/"
