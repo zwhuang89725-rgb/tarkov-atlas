@@ -237,11 +237,12 @@ a{color:var(--gold);text-decoration:none}
   border-radius:12px;padding:14px 16px;z-index:700;
   box-shadow:0 14px 44px rgba(0,0,0,.6);backdrop-filter:blur(10px);
 }
-.detail h3{margin:0 0 3px;font-size:14px;color:var(--gold);padding-right:20px}
+.detail h3{margin:0 0 3px;font-size:14px;color:var(--gold)}
 .detail .meta{color:var(--dim);font-size:11px;margin-bottom:9px}
 .detail .obj{padding:5px 0;border-top:1px solid rgba(36,44,51,.9);font-size:12px;line-height:1.5}
-.detail .close{position:absolute;right:10px;top:9px;background:none;border:0;color:var(--dim-2);
-  cursor:pointer;font-size:17px;line-height:1;padding:2px}
+.detail .close{background:none;border:0;color:var(--dim-2);cursor:pointer;font-size:18px;
+  line-height:1;padding:2px 5px;flex:0 0 auto;border-radius:4px;margin-left:6px}
+.detail .close:hover{color:var(--txt);background:rgba(255,255,255,.07)}
 .detail .close:hover{color:var(--txt)}
 .detail ul{margin:6px 0 0;padding-left:16px;font-size:12px;color:var(--dim)}
 .detail .acts{display:flex;gap:7px;margin-top:12px;flex-wrap:wrap}
@@ -462,7 +463,7 @@ body[data-view="tasks"] #map{display:none !important}
 .tv-body{flex:1;min-width:0;overflow:auto;padding-bottom:26px;max-width:none;margin:0}
 .tv-detail{width:404px;flex:0 0 404px;overflow:auto;margin-bottom:26px;
   background:rgba(19,25,30,.94);border:1px solid var(--line);border-radius:13px;padding:14px 16px;position:relative}
-.tv-detail h3{margin:0 0 3px;font-size:15px;color:var(--gold);padding-right:22px}
+.tv-detail h3{margin:0 0 3px;font-size:15px;color:var(--gold)}
 .tv-detail .meta{color:var(--dim);font-size:11px;margin-bottom:10px;line-height:1.6}
 .tv-detail .desc{font-size:12px;color:#a9b4be;line-height:1.65;margin-bottom:10px}
 .tv-detail .sec{margin-top:12px;font-size:10.5px;letter-spacing:1.2px;color:var(--dim-2)}
@@ -478,9 +479,10 @@ body[data-view="tasks"] #map{display:none !important}
   color:var(--dim);border-radius:8px;padding:6px 0;font-size:12px;cursor:pointer}
 .tv-detail .acts button.pri{background:rgba(78,201,224,.12);border-color:rgba(78,201,224,.35);color:#a9d8e4}
 .tv-detail .acts button.done{background:rgba(95,191,106,.14);border-color:rgba(95,191,106,.4);color:#cfe9c9}
-.tv-detail .close{position:absolute;right:10px;top:8px;background:none;border:0;color:var(--dim-2);
-  cursor:pointer;font-size:17px;padding:2px}
-.tv-detail .close:hover{color:var(--txt)}
+/* 关闭按钮跟攻略/↗ 同一行 flex 排列，长任务时也不会被顶出面板 */
+.tv-detail .close{background:none;border:0;color:var(--dim-2);cursor:pointer;font-size:18px;
+  line-height:1;padding:2px 5px;flex:0 0 auto;border-radius:4px;margin-left:6px}
+.tv-detail .close:hover{color:var(--txt);background:rgba(255,255,255,.07)}
 .tv-detail .req-list{margin:4px 0 0;padding-left:16px;font-size:11.5px;color:var(--dim)}
 .tv-detail .req-list li{margin:2px 0;cursor:pointer}
 .tv-detail .req-list li:hover{color:var(--cyan)}
@@ -570,8 +572,8 @@ body[data-view="tasks"] #map{display:none !important}
 .tv-empty{padding:26px;text-align:center;color:var(--dim-2)}
 
 /* ---- 任务详情（按 tarkov.dev 排布） ---- */
-.dt-head{display:flex;align-items:center;gap:10px}
-.dt-head h3{margin:0;flex:1}
+.dt-head{display:flex;align-items:center;gap:8px}
+.dt-head h3{margin:0;flex:1 1 auto;min-width:0;word-break:break-word}
 .dt-wiki{font-size:11.5px;color:var(--cyan);text-decoration:none;border:1px solid rgba(78,201,224,.22);
   border-radius:5px;padding:2px 8px;flex:0 0 auto;opacity:.85;background:transparent;
   font-family:inherit;line-height:1.6;cursor:pointer}
@@ -579,7 +581,7 @@ body[data-view="tasks"] #map{display:none !important}
 .dt-wiki.dev{color:var(--gold);border-color:rgba(210,170,90,.28);margin-left:-4px}
 .dt-wiki.dev:hover{background:rgba(210,170,90,.12)}
 /* ↗ 小按钮：用系统浏览器打开 */
-.dt-wiki.ext{font-size:12px;padding:1px 7px;line-height:1.5;margin-left:-4px;opacity:.7}
+.dt-wiki.ext{font-size:12px;padding:1px 7px;line-height:1.5;opacity:.75}
 .dt-wiki.ext:hover{opacity:1}
 .dt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
 .dt-cards>div{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.07);border-radius:6px;padding:8px 10px}

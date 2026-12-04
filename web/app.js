@@ -1265,11 +1265,11 @@ function taskDetailHtml(id) {
     </div>`).join("");
 
   return `
-    <button class="close" data-act="close">×</button>
     <div class="dt-head">
       <h3>${esc(t.n)}${t.k ? ' <span class="kbadge">KAPPA</span>' : ""}</h3>
       ${t.id ? `<button class="dt-wiki" data-act="guide" data-url="https://www.eftarkov.com/task/${esc(t.id)}" title="在应用内打开 eftarkov 中文攻略（引用大傻哥的攻略，含刷新点位置）">攻略</button>` : ""}
       ${t.id ? `<button class="dt-wiki ext" data-act="wiki" data-url="https://www.eftarkov.com/task/${esc(t.id)}" title="用默认浏览器打开">↗</button>` : ""}
+      <button class="close" data-act="close" title="关闭">×</button>
     </div>
     <div class="dt-cards">
       <div><label>最低 PMC 等级</label><b>${t.lv || "—"}</b></div>
