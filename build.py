@@ -260,6 +260,39 @@ def main():
                     cfg_by_key.setdefault(alt, m)
 
     print("[2/4] 编译地图与标记")
+    # 战利品容器按「玩家叫法」归组（tarkov.dev 数据里是 43 种 id，图层面板按这十几类分）
+    CONTAINER_GROUPS = [
+        ("保险箱", ("保险箱", "保险柜")),
+        ("夹克衫", ("夹克",)),
+        ("机箱", ("电脑机箱", "机箱")),
+        ("尸体", ("尸体", "死去的")),
+        ("抽屉", ("抽屉",)),
+        ("旅行包", ("旅行包",)),
+        ("彩蛋点", ("埋藏", "stash", "Stash")),
+        ("医疗物资", ("医疗", "医药")),
+        ("物资箱", ("物资箱", "板条箱", "手提箱")),
+        ("工具箱", ("工具箱",)),
+        ("收银机", ("收银",)),
+        ("手雷箱", ("手榴弹", "弹药箱")),
+        ("武器箱", ("武器箱",)),
+    ]
+    loot_meta = (fetch("maps")["data"].get("lootContainers") or {})
+
+    def container_name(cid):
+        v = loot_meta.get(cid) or {}
+        nm = v.get("name") if isinstance(v, dict) else None
+        if not nm:
+            return None
+        return loc_idx.get(_lk(nm)) or loc_idx.get(nm)
+
+    def container_group(cn_name):
+        if not cn_name:
+            return "其他"
+        for gname, kws in CONTAINER_GROUPS:
+            if any(k in cn_name for k in kws):
+                return gname
+        return "其他"
+
     out_maps, markers = [], {}
     for mid, m in maps.items():
         norm = m["normalizedName"]
@@ -284,12 +317,37 @@ def main():
             if s.get("sides") and "all" in s["sides"]:
                 kind = "all"
             spawns.append({"k": kind, "x": s["position"]["x"], "z": s["position"]["z"]})
-        # 容器按类型聚合成少量图标，避免上千个点压垮渲染
-        conts = {}
+        # 容器按「玩家叫法」分组，图层面板里一组一个开关
+        containers = {}
         for c in (m.get("lootContainers") or []):
             cid = c.get("lootContainer")
-            conts.setdefault(cid, []).append([round(c["position"]["x"], 1), round(c["position"]["z"], 1)])
-        containers = [{"id": k, "n": item_cn(k), "p": v} for k, v in conts.items()]
+            gname = container_group(container_name(cid))
+            containers.setdefault(gname, []).append(
+                [round(c["position"]["x"], 1), round(c["position"]["z"], 1)])
+        # 开关（电闸/拉杆）
+        switches = [{"x": round(w["position"]["x"], 1), "z": round(w["position"]["z"], 1),
+                     "t": w.get("switchType")} for w in (m.get("switches") or [])]
+        # 固定武器（机枪/榴弹发射器）
+        sweap = (fetch("maps")["data"].get("stationaryWeapons") or {})
+        stationary = []
+        for w in (m.get("stationaryWeapons") or []):
+            wid = w.get("stationaryWeapon")
+            meta = sweap.get(wid) or {}
+            nm = loc_idx.get(_lk(meta.get("name") or "")) or meta.get("normalizedName") or "固定武器"
+            stationary.append({"x": round(w["position"]["x"], 1), "z": round(w["position"]["z"], 1), "n": nm})
+        # 高价值散落物资：同一处可能是一堆物品，取最贵的那件，10 万卢布以上才算
+        loose = []
+        for lp in (m.get("lootLoose") or []):
+            best, best_price = None, 0
+            for iid in (lp.get("items") or []):
+                it = items_db.get(iid) or {}
+                pr = it.get("avg24hPrice") or 0
+                if pr > best_price:
+                    best, best_price = it, pr
+            if best and best_price >= 500000:   # 散落点上限很高，取 50 万以上才是真的“值得绕路”
+                nm = loc_idx.get(_lk(best.get("name") or "")) or (best.get("shortName") or "")
+                loose.append({"x": round(lp["position"]["x"], 1), "z": round(lp["position"]["z"], 1),
+                              "n": nm, "p": best_price})
         locks = [{"x": l["position"]["x"], "z": l["position"]["z"], "t": l.get("lockType"),
                   "k": item_cn(l["key"]) if l.get("key") else None,
                   "pw": l.get("needsPower")} for l in (m.get("locks") or [])]
@@ -308,7 +366,8 @@ def main():
             btr.append({"n": nm, "x": round(b["x"], 1), "z": round(b["z"], 1)})
         markers[norm] = {"extracts": exts, "spawns": spawns, "containers": containers,
                          "locks": locks, "hazards": hazards, "transits": transits,
-                         "btrStops": btr}
+                         "btrStops": btr, "switches": switches, "stationary": stationary,
+                         "loose": loose}
 
         # 下载 SVG 底图
         svg_file = None

@@ -33,8 +33,12 @@ const S = {
   layers: {
     extractPmc: true, extractScav: true, extractShared: true, extractTransit: true, btrStops: true,
     spawnPmc: false, spawnScav: false, spawnBoss: false,
-    taskPins: true, containers: false, locks: true, hazards: true,
-    landmarks: true,
+    taskPins: true, locks: true, hazards: true, landmarks: true,
+    // 容器按组分；默认全关，避免一开就几百个图标
+    "c_保险箱": false, "c_夹克衫": false, "c_机箱": false, "c_尸体": false, "c_抽屉": false,
+    "c_旅行包": false, "c_彩蛋点": false, "c_医疗物资": false, "c_物资箱": false,
+    "c_工具箱": false, "c_收银机": false, "c_手雷箱": false, "c_武器箱": false, "c_其他": false,
+    switches: false, stationary: false, loose: false,
   },
   counts: {},
   floor: 0,
@@ -66,27 +70,55 @@ const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 /* ---------------- 图层定义 ---------------- */
 const LAYERS = [
   { g: "撤离点", items: [
-    { k: "extractPmc", label: "PMC 撤离", icon: "extract_pmc.png" },
-    { k: "extractScav", label: "Scav 撤离", icon: "extract_scav.png" },
-    { k: "extractShared", label: "共享撤离", icon: "extract_shared.png" },
-    { k: "extractTransit", label: "转移点", icon: "extract_transit.png" },
+    { k: "extractPmc", label: "PMC 撤离点", icon: "extract_pmc.png" },
+    { k: "extractScav", label: "Scav 撤离点", icon: "extract_scav.png" },
+    { k: "extractShared", label: "PMC/Scav 共享撤离点", icon: "extract_shared.png" },
+    { k: "extractTransit", label: "马拉松转移点", icon: "extract_transit.png" },
     { k: "btrStops", label: "BTR 停靠点", icon: "btr_stop.png" },
   ]},
-  { g: "刷新点", items: [
-    { k: "spawnPmc", label: "PMC 出生点", icon: "spawn_pmc.png" },
-    { k: "spawnScav", label: "Scav 出生点", icon: "spawn_scav.png" },
-    { k: "spawnBoss", label: "Boss 出生点", icon: "spawn_boss.png" },
+  { g: "出生点", items: [
+    { k: "spawnScav", label: "Scav", icon: "spawn_scav.png" },
+    { k: "spawnPmc", label: "Bot PMC", icon: "spawn_pmc.png" },
+    { k: "spawnBoss", label: "Boss", icon: "spawn_boss.png" },
   ]},
   { g: "任务", items: [
     { k: "taskPins", label: "任务标点", icon: "quest_objective.png" },
     { k: "landmarks", label: "中文地名", icon: null },
   ]},
-  { g: "物资与环境", items: [
-    { k: "containers", label: "战利品容器", icon: "container_crate.png" },
-    { k: "locks", label: "上锁的门", icon: "lock.png" },
-    { k: "hazards", label: "危险区 / 雷区", icon: "hazard.png" },
+  { g: "战利品容器", items: [
+    { k: "c_保险箱", label: "保险箱", icon: "container_safe.png" },
+    { k: "c_夹克衫", label: "夹克衫", icon: "container_jacket.png" },
+    { k: "c_机箱", label: "机箱", icon: "container_pc-block.png" },
+    { k: "c_尸体", label: "Scav尸体", icon: "container_dead-scav.png" },
+    { k: "c_抽屉", label: "抽屉", icon: "container_drawer.png" },
+    { k: "c_旅行包", label: "旅行包", icon: "container_duffle-bag.png" },
+    { k: "c_彩蛋点", label: "彩蛋点", icon: "container_ground-cache.png" },
+    { k: "c_医疗物资", label: "医疗物资", icon: "container_medbag.png" },
+    { k: "c_物资箱", label: "物资箱", icon: "container_wooden-crate.png" },
+    { k: "c_工具箱", label: "工具箱", icon: "container_toolbox.png" },
+    { k: "c_收银机", label: "收银机", icon: "container_cash-register.png" },
+    { k: "c_手雷箱", label: "手雷箱", icon: "container_grenade-box.png" },
+    { k: "c_武器箱", label: "武器箱", icon: "container_weapon-box.png" },
+    { k: "c_其他", label: "其他容器", icon: "container_crate.png" },
+  ]},
+  { g: "其他", items: [
+    { k: "locks", label: "钥匙门", icon: "key.png" },
+    { k: "switches", label: "开关", icon: "switch.png" },
+    { k: "hazards", label: "危险区域", icon: "hazard.png" },
+    { k: "stationary", label: "固定武器", icon: "stationarygun.png" },
+    { k: "loose", label: "高价值", icon: "loose_loot.png" },
   ]},
 ];
+
+// 容器分组 → 图标
+const CONTAINER_ICONS = {
+  "保险箱": "container_safe.png", "夹克衫": "container_jacket.png", "机箱": "container_pc-block.png",
+  "尸体": "container_dead-scav.png", "抽屉": "container_drawer.png", "旅行包": "container_duffle-bag.png",
+  "彩蛋点": "container_ground-cache.png", "医疗物资": "container_medbag.png",
+  "物资箱": "container_wooden-crate.png", "工具箱": "container_toolbox.png",
+  "收银机": "container_cash-register.png", "手雷箱": "container_grenade-box.png",
+  "武器箱": "container_weapon-box.png", "其他": "container_crate.png",
+};
 
 /* ---------------- 启动 ---------------- */
 async function boot() {
@@ -256,11 +288,6 @@ const CORE_LAYERS = ["extractPmc", "extractScav", "extractShared", "btrStops", "
 function renderLayerPanel() {
   const box = document.getElementById("layer-panel");
   if (!box) return;
-  const all = [];
-  LAYERS.forEach((grp) => grp.items.forEach((it) => all.push(it)));
-  const core = CORE_LAYERS.map((k) => all.find((i) => i.k === k)).filter(Boolean);
-  const rest = all.filter((i) => !CORE_LAYERS.includes(i.k));
-
   const mkRow = (it) => {
     const row = document.createElement("div");
     row.className = "layer-row" + (S.layers[it.k] ? "" : " off");
@@ -279,25 +306,16 @@ function renderLayerPanel() {
     return row;
   };
 
+  // 按分组完整列出（撤离点 / 出生点 / 任务 / 战利品容器 / 其他），
+  // 不再把「常用项」抽到最前面——那会把分组的语义打散
   box.innerHTML = "";
-  core.forEach((it) => box.appendChild(mkRow(it)));
-
-  if (rest.length) {
-    const more = document.createElement("div");
-    more.className = "layer-more hidden";
-    rest.forEach((it) => more.appendChild(mkRow(it)));
-    box.appendChild(more);
-
-    const btn = document.createElement("div");
-    btn.className = "layer-more-btn";
-    btn.innerHTML = '<span>更多图层</span><span class="ar">▾</span>';
-    btn.onclick = () => {
-      const closed = more.classList.toggle("hidden");
-      btn.querySelector(".ar").textContent = closed ? "▾" : "▴";
-      btn.querySelector("span").textContent = closed ? "更多图层" : "收起图层";
-    };
-    box.appendChild(btn);
-  }
+  LAYERS.forEach((grp) => {
+    const h = document.createElement("div");
+    h.className = "layer-group-h";
+    h.textContent = grp.g;
+    box.appendChild(h);
+    grp.items.forEach((it) => box.appendChild(mkRow(it)));
+  });
 }
 
 function updateCounts() {
@@ -597,14 +615,33 @@ async function drawAll() {
     add(s.x, s.z, file, 16, null);
   });
 
-  if (S.layers.containers) {
-    mk.containers.forEach((c) => {
-      c.p.forEach((p) => {
-        S.counts.containers = (S.counts.containers || 0) + 1;
-        add(p[0], p[1], "container_crate.png", 15, "战利品容器");
-      });
-    });
-  }
+  // 容器：按分组各自一个开关
+  Object.entries(mk.containers || {}).forEach(([gname, pts]) => {
+    const key = "c_" + gname;
+    if (!S.layers[key] || !pts.length) return;
+    S.counts[key] = pts.length;
+    const icon = CONTAINER_ICONS[gname] || "container_crate.png";
+    pts.forEach((p) => add(p[0], p[1], icon, 15, gname));
+  });
+
+  (mk.switches || []).forEach((w) => {
+    if (!S.layers.switches) return;
+    S.counts.switches = (S.counts.switches || 0) + 1;
+    add(w.x, w.z, "switch.png", 19, "开关" + (w.t ? "（" + w.t + "）" : ""));
+  });
+
+  (mk.stationary || []).forEach((w) => {
+    if (!S.layers.stationary) return;
+    S.counts.stationary = (S.counts.stationary || 0) + 1;
+    add(w.x, w.z, "stationarygun.png", 21, w.n || "固定武器");
+  });
+
+  (mk.loose || []).forEach((l) => {
+    if (!S.layers.loose) return;
+    S.counts.loose = (S.counts.loose || 0) + 1;
+    const tag = l.p >= 1000 ? " · " + Math.round(l.p / 1000) + "k" : "";
+    add(l.x, l.z, "loose_loot.png", 16, (l.n || "高价值物资") + tag);
+  });
 
   if (S.layers.locks) {
     mk.locks.forEach((l) => {
