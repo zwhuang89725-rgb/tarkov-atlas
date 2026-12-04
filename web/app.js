@@ -310,9 +310,22 @@ function renderLayerPanel() {
   // 不再把「常用项」抽到最前面——那会把分组的语义打散
   box.innerHTML = "";
   LAYERS.forEach((grp) => {
+    const keys = grp.items.map((i) => i.k);
+    const onCount = keys.filter((k) => S.layers[k]).length;
+    const state = onCount === 0 ? "off" : (onCount === keys.length ? "on" : "part");
+
     const h = document.createElement("div");
     h.className = "layer-group-h";
-    h.textContent = grp.g;
+    h.title = state === "on" ? "点击全不选" : "点击全选";
+    h.innerHTML = `<span class="grp-cb ${state}">${state === "on" ? "✓" : (state === "part" ? "−" : "")}</span>
+      <span class="grp-name">${grp.g}</span><span class="grp-n">${onCount}/${keys.length}</span>`;
+    // 组标题上的勾选框：全选 / 全不选（当前已全开就关掉，否则全开）
+    h.onclick = () => {
+      const allOn = keys.every((k) => S.layers[k]);
+      keys.forEach((k) => { S.layers[k] = !allOn; });
+      renderLayerPanel();
+      drawAll();
+    };
     box.appendChild(h);
     grp.items.forEach((it) => box.appendChild(mkRow(it)));
   });
