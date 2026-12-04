@@ -586,6 +586,20 @@ function applyFloor() {
 }
 
 /* ---------------- 点位绘制 ---------------- */
+/* 赛季文件按类型分图标（技术/测试/财务/项目/医疗/员工/PMC/蓝图） */
+function seasonIcon(name) {
+  const s = String(name || "");
+  if (s.includes("蓝图")) return "season_blueprint.png";
+  if (s.includes("技术")) return "season_tech.png";
+  if (s.includes("测试")) return "season_test.png";
+  if (s.includes("财务")) return "season_fin.png";
+  if (s.includes("项目")) return "season_project.png";
+  if (s.includes("医疗")) return "season_med.png";
+  if (s.includes("员工")) return "season_staff.png";
+  if (s.includes("PMC")) return "season_pmc.png";
+  return "season_file.png";
+}
+
 async function drawAll() {
   if (!S.map || !S.markerLayer) return;
   S.markerLayer.clearLayers();
@@ -663,7 +677,7 @@ async function drawAll() {
   (mk.season || []).forEach((p) => {
     if (!S.layers.season) return;
     S.counts.season = (S.counts.season || 0) + 1;
-    add(p.x, p.z, "season_file.png", 18, "赛季文件 · " + (p.n || "文档"));
+    add(p.x, p.z, seasonIcon(p.n), 18, "赛季文件 · " + (p.n || "文档"));
   });
 
   (mk.loose || []).forEach((l) => {
