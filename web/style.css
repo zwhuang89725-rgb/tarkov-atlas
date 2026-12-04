@@ -605,3 +605,16 @@ body[data-view="tasks"] #map{display:none !important}
   border:1px solid var(--glass-line);border-radius:6px;padding:5px 9px 5px 5px}
 .dt-obj-items .itm img{width:44px;height:44px;object-fit:contain;border-radius:4px;background:rgba(255,255,255,.04)}
 .dt-obj-items .itm i{font-style:normal;font-size:11px;color:var(--dim)}
+
+/* ---- 三狗追踪（社区上报） ---- */
+.goon-card{position:absolute;left:16px;bottom:394px;width:224px;z-index:600;padding:9px 11px}
+.goon-card .g-head{display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;letter-spacing:.8px;color:var(--txt);margin-bottom:6px}
+.goon-card .g-src{font-size:9px;color:var(--dim-2);letter-spacing:0}
+.goon-card .g-rate{font-size:11px;color:var(--dim);margin-bottom:5px}
+.goon-card .g-rate b{color:var(--gold);font-variant-numeric:tabular-nums}
+.goon-card .g-list{display:flex;flex-direction:column;gap:3px}
+.goon-card .g-row{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
+.goon-card .g-row b{color:var(--txt);font-weight:600;min-width:34px}
+.goon-card .g-row i{font-style:normal;font-size:9.5px;color:var(--dim-2);opacity:.8}
+.goon-card .g-row span{margin-left:auto;font-size:10px;color:var(--dim-2)}

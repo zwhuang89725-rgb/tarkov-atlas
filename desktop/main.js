@@ -6,6 +6,7 @@ const path = require("path");
 const os = require("os");
 const { execFile } = require("child_process");
 const { TASK_STATUS, parseTaskEvents } = require("./logparser");
+const { fetchGoon } = require("./goon");
 
 // 说明：曾为排查任务页"透明叠层"问题关过硬件加速，后来定位到真因是 CSS 类名冲突
 // （表格行 class="live" 命中了地图浮层的 .live{position:absolute}），已恢复硬件加速。
@@ -766,6 +767,19 @@ ipcMain.handle("copy-text", (_e, text) => {
     log("copy-text fail", String(e));
     return false;
   }
+});
+
+/* ---------- 三狗追踪 ----------
+ * 只读展示 eftarkov 的社区上报（三狗最近出现在哪张图）+ 各图刷率。
+ * 自己不做上报：那是社区玩法，本地只有一个用户没有意义。
+ */
+let goonCache = null;
+ipcMain.handle("goon", async () => {
+  if (goonCache && Date.now() - (goonCache._t || 0) < 10 * 60 * 1000) return goonCache;
+  const d = await fetchGoon();
+  d._t = Date.now();
+  if (!d.error) goonCache = d;
+  return d;
 });
 
 // ---------- 任务进度 IPC ----------

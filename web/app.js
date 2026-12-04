@@ -494,6 +494,7 @@ async function openMap(cfg) {
 
   if (seq !== S.mapSeq) return;        // 建层期间又被切走，别再画了
   await drawAll();
+  renderGoon();
   renderTaskList();
   renderLiveCard();
   closeDetail();
@@ -725,6 +726,27 @@ async function drawAll() {
   renderLandmarks();
   drawTaskPins();
   updateCounts();
+}
+
+/* ---------------- 三狗追踪 ----------------
+ * 只读展示 eftarkov 的社区上报（最近三狗出现在哪），桌面版才有（网页版跨域拿不到） */
+const GOON_MAP_KEY = { customs: "海关", woods: "森林", lighthouse: "灯塔", shoreline: "海岸线" };
+async function renderGoon() {
+  const box = document.getElementById("goon-card");
+  if (!box) return;
+  if (!(window.atlas && window.atlas.getGoon)) { box.classList.add("hidden"); return; }
+  let d;
+  try { d = await window.atlas.getGoon(); } catch (e) { d = null; }
+  if (!d || d.error || !(d.reports || []).length) { box.classList.add("hidden"); return; }
+  const cur = (S.current && S.current.norm) || "";
+  const pvp = (d.rates && d.rates.PVP) || {};
+  const rate = pvp[cur] != null ? pvp[cur] : null;
+  const rows = (d.reports || []).slice(0, 3).map((x) =>
+    `<div class="g-row"><b>${esc(x.map)}</b><i>${esc(x.env || "")}</i><span>${esc(x.time)}</span></div>`).join("");
+  box.innerHTML = `<div class="g-head">三狗追踪<span class="g-src">eftarkov 上报</span></div>
+    ${rate != null ? `<div class="g-rate">本图 PVP 刷率 <b>${rate}%</b></div>` : ""}
+    <div class="g-list">${rows}</div>`;
+  box.classList.remove("hidden");
 }
 
 /* 当前楼层语义标签：""=地面，"2"/"3"=对应楼层，"u"=地下 */
