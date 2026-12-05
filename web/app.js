@@ -1740,7 +1740,7 @@ function bindUI() {
       if (name) { curName = name; if (lbl) lbl.textContent = name; }
       if (!window.atlas || !window.atlas.setGamma) { tip("网页版调不了 gamma，请用桌面版", 4000); return; }
       const r = await window.atlas.setGamma(p);
-      if (!r || !r.ok) tip("这台显示器不支持调 gamma（HDR 模式也不行）", 5000);
+      if (!r || !r.ok) tip("gamma 设置失败：关掉 HDR 或显卡颜色覆盖后重试", 5000);
     };
     const renderList = () => {
       box.innerHTML = list.map((p) =>

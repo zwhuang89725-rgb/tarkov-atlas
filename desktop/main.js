@@ -583,6 +583,15 @@ const GAMMA_CS = [
   "using System;",
   "using System.Runtime.InteropServices;",
   "public class AtlasGamma {",
+  "  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]",
+  "  public struct DD {",
+  "    public int cb;",
+  "    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string DeviceName;",
+  "    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string DeviceString;",
+  "    public int StateFlags;",
+  "    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string DeviceID;",
+  "    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string DeviceKey;",
+  "  }",
   "  [StructLayout(LayoutKind.Sequential)]",
   "  public struct RAMP {",
   "    [MarshalAs(UnmanagedType.ByValArray, SizeConst=256)] public ushort[] Red;",
@@ -590,10 +599,14 @@ const GAMMA_CS = [
   "    [MarshalAs(UnmanagedType.ByValArray, SizeConst=256)] public ushort[] Blue;",
   "  }",
   '  [DllImport("gdi32.dll")] public static extern bool SetDeviceGammaRamp(IntPtr hDC, ref RAMP lpRamp);',
+  '  [DllImport("gdi32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr CreateDCW(string drv, string dev, string port, IntPtr pdm);',
+  '  [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr hDC);',
   '  [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);',
-  "  public static bool Apply(double gamma, double bright, double contrast, int rr, int gg, int bb) {",
-  "    IntPtr h = GetDC(IntPtr.Zero);",
-  "    RAMP r = new RAMP(); r.Red = new ushort[256]; r.Green = new ushort[256]; r.Blue = new ushort[256];",
+  '  [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);',
+  '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool EnumDisplayDevices(string dev, uint n, ref DD dd, uint flags);',
+  "  public static int Apply(double gamma, double bright, double contrast, int rr, int gg, int bb) {",
+  "    RAMP r = new RAMP();",
+  "    r.Red = new ushort[256]; r.Green = new ushort[256]; r.Blue = new ushort[256];",
   "    for (int i = 0; i < 256; i++) {",
   "      double v = 255.0 * Math.Pow(i / 255.0, 1.0 / gamma);",
   "      v += bright * 0.45;",
@@ -604,7 +617,30 @@ const GAMMA_CS = [
   "      double bv = Math.Min(255, v * (bb / 128.0));",
   "      r.Red[i] = (ushort)(rv * 257); r.Green[i] = (ushort)(gv * 257); r.Blue[i] = (ushort)(bv * 257);",
   "    }",
-  "    return SetDeviceGammaRamp(h, ref r);",
+  "    // GetDC(NULL) 在 AMD + 多显示器(含 10bit 输出)环境下返回的 screen DC 不接受",
+  "    // gamma ramp（恒 False）；必须按显示器取真实设备 DC。每块挂在桌面上的屏都设一遍。",
+  "    int ok = 0;",
+  "    uint idx = 0;",
+  "    DD dd = new DD();",
+  "    dd.cb = Marshal.SizeOf(typeof(DD));",
+  "    while (EnumDisplayDevices(null, idx, ref dd, 0)) {",
+  "      if ((dd.StateFlags & 1) != 0) {",
+  '        IntPtr h = CreateDCW("DISPLAY", dd.DeviceName, null, IntPtr.Zero);',
+  "        if (h != IntPtr.Zero) {",
+  "          if (SetDeviceGammaRamp(h, ref r)) ok++;",
+  "          DeleteDC(h);",
+  "        }",
+  "      }",
+  "      idx++;",
+  "      dd = new DD();",
+  "      dd.cb = Marshal.SizeOf(typeof(DD));",
+  "    }",
+  "    if (ok == 0) {",
+  "      IntPtr h2 = GetDC(IntPtr.Zero);",
+  "      if (SetDeviceGammaRamp(h2, ref r)) ok++;",
+  "      ReleaseDC(IntPtr.Zero, h2);",
+  "    }",
+  "    return ok;",
   "  }",
   "}",
 ].join("\n");
@@ -624,9 +660,11 @@ function applyGamma(p) {
   return new Promise((resolve) => {
     execFile("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", b64],
       { timeout: 15000, windowsHide: true }, (err, stdout) => {
-        const ok = !err && /True/i.test(String(stdout || ""));
-        if (!ok) log("gamma fail", err ? err.message : String(stdout || "").trim());
-        resolve({ ok, gamma: g, brightness: b, contrast: c });
+        const out = String(stdout || "").trim();
+        const n = parseInt(out, 10) || 0;   // Apply 返回成功设置的显示器数
+        const ok = !err && n > 0;
+        if (!ok) log("gamma fail", err ? err.message : (out || "(empty)"));
+        resolve({ ok, displays: n, gamma: g, brightness: b, contrast: c });
       });
   });
 }
