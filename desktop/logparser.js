@@ -11,6 +11,62 @@
 
 const TASK_STATUS = { 10: "started", 11: "failed", 12: "done" };
 
+/* 游戏内部地图名 → 项目里的 norm 键。
+ * 同一个世界坐标区间会同时落在好几张图的 bounds 里（中心区/工厂/迷宫几乎完全重叠），
+ * 所以光靠截图坐标反推地图一定会错。日志里进图时写的地图名才是唯一可靠来源。 */
+const MAP_ALIAS = {
+  bigmap: "customs",
+  factory4_day: "factory",
+  factory4_night: "night-factory",
+  factory_day: "factory",
+  factory_night: "night-factory",
+  woods: "woods",
+  shoreline: "shoreline",
+  interchange: "interchange",
+  rezervbase: "reserve",
+  laboratory: "the-lab",
+  lighthouse: "lighthouse",
+  tarkovstreets: "streets-of-tarkov",
+  sandbox: "ground-zero",
+  sandbox_high: "ground-zero-21",
+  labyrinth: "the-labyrinth",
+  terminal: "terminal",
+  icebreaker: "icebreaker",
+};
+
+// 本身已是合法 norm 的（scene preset 里常直接写 customs / woods）
+const NORMS = new Set([
+  "ground-zero", "ground-zero-21", "reserve", "streets-of-tarkov", "night-factory",
+  "the-lab", "the-lab-dark", "infected-lab", "factory", "infected-factory", "woods",
+  "customs", "shoreline", "lighthouse", "terminal", "icebreaker", "interchange",
+  "the-labyrinth",
+]);
+
+/* 从 application 日志文本里取「最后一次进图」记录。
+ * 两种写法（新版都写，任取其一）：
+ *   [Transit] Flag:Common, RaidId:..., Count:0, Locations:bigmap ->
+ *   scene preset path:maps/customs_preset.bundle rcid:bigmap.scenespreset.asset
+ * 返回 { raw, norm }，认不出返回 null。 */
+function parseMapName(text) {
+  const s = String(text || "");
+  let best = null, bestAt = -1;
+  const consider = (raw, at) => {
+    if (at < bestAt) return;
+    const key = String(raw || "").toLowerCase().trim();
+    const norm = NORMS.has(key) ? key : MAP_ALIAS[key];
+    if (!norm) return;
+    bestAt = at;
+    best = { raw, norm };
+  };
+  let m;
+  const re1 = /\[Transit\][^\r\n]*?Locations:\s*([A-Za-z0-9_]+)/g;
+  while ((m = re1.exec(s))) consider(m[1], m.index);
+  const re2 = /maps\/([A-Za-z0-9_]+?)_preset\.bundle/gi;
+  while ((m = re2.exec(s))) consider(m[1], m.index);
+  return best;
+}
+
+
 function parseTaskEvents(text) {
   const out = [];
   let collecting = false, buf = [], ts = null;
@@ -50,4 +106,4 @@ function parseTaskEvents(text) {
   return out;
 }
 
-module.exports = { TASK_STATUS, parseTaskEvents };
+module.exports = { TASK_STATUS, MAP_ALIAS, parseTaskEvents, parseMapName };

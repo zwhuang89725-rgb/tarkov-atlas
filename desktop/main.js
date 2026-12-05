@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { execFile } = require("child_process");
-const { TASK_STATUS, parseTaskEvents } = require("./logparser");
+const { TASK_STATUS, parseTaskEvents, parseMapName } = require("./logparser");
 const { fetchGoon } = require("./goon");
 
 // 说明：曾为排查任务页"透明叠层"问题关过硬件加速，后来定位到真因是 CSS 类名冲突
@@ -74,7 +74,11 @@ function scanOnce(dir, notify = true) {
   parsed.mtime = newestTime;
   if (lastFile !== newest) {
     lastFile = newest;
-    if (notify) send("position", parsed);
+    if (notify) {
+      // 附上日志读到的当前地图：前端优先按它选图（截图坐标范围会重叠，反推会认错图）
+      parsed.logMap = currentMap ? currentMap.norm : null;
+      send("position", parsed);
+    }
   }
   return parsed;
 }
@@ -138,6 +142,9 @@ function stopWatch() {
  */
 let logDir = null;
 let logTimer = null;
+let currentMap = null;      // 日志里读到的当前地图 { raw, norm }
+let currentMapSession = null;  // 上面这个地图属于哪个日志会话
+let appMtime = 0;           // application 日志上次读到的 mtime，没变就不重解析
 const seenEvents = new Set();   // eventId 去重，防止重扫重复推送
 const fileSize = new Map();     // 文件 -> 已读字节数
 
@@ -169,6 +176,55 @@ function notifFile(dir, session) {
     const f = fs.readdirSync(full).find((n) => n.includes("push-notifications"));
     return f ? path.join(full, f) : null;
   } catch { return null; }
+}
+
+// 同一场会话里的 application 日志：进图时会写地图名
+function appLogFile(dir, session) {
+  try {
+    const full = path.join(dir, session);
+    const f = fs.readdirSync(full).find((n) => /application.*\.log$/i.test(n));
+    return f ? path.join(full, f) : null;
+  } catch { return null; }
+}
+
+// 读文件末尾 N 字节（application 日志动辄几 MB，只看尾部就能判断"最后一次进图"）
+function readTail(file, bytes) {
+  try {
+    const st = fs.statSync(file);
+    const start = Math.max(0, st.size - bytes);
+    const len = st.size - start;
+    if (len <= 0) return "";
+    const fd = fs.openSync(file, "r");
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, start);
+    fs.closeSync(fd);
+    return buf.toString("utf8");
+  } catch { return ""; }
+}
+
+/* 刷新「当前地图」。地图名只从游戏日志拿：
+ * 各图的世界坐标区间大量重叠（中心区 / 工厂 / 迷宫几乎同一片），
+ * 光用截图坐标反推一定认错图；日志每局进图都会写一行，最可靠。 */
+function refreshCurrentMap(session) {
+  if (!logDir || !session) return null;
+  if (currentMapSession !== session) {
+    currentMap = null; currentMapSession = session; appMtime = 0;
+  }
+  const f = appLogFile(logDir, session);
+  if (!f) return currentMap;
+  let st;
+  try { st = fs.statSync(f); } catch { return currentMap; }
+  if (st.mtimeMs === appMtime) return currentMap;
+  appMtime = st.mtimeMs;
+  const hit = parseMapName(readTail(f, 400000));
+  if (!hit) return currentMap;
+  const changed = !currentMap || currentMap.norm !== hit.norm;
+  currentMap = hit;
+  if (changed) {
+    log("map ->", hit.raw, hit.norm);
+    send("current-map", { ...hit, session });
+  }
+  return currentMap;
 }
 
 // 转生/手动重置后的时间断点：只认这之后的任务事件
@@ -240,6 +296,12 @@ function startLogWatch(dir) {
   send("log-env", logEnv());
   log("logwatch start", logDir, "backfill", all.length);
 
+  // 立刻算一次当前地图，别等 2 秒轮询（软件是新开的、游戏早就在图里时尤其要紧）
+  try {
+    const ss = listSessions(logDir);
+    if (ss.length) refreshCurrentMap(ss[ss.length - 1]);
+  } catch {}
+
   // 检测到比当前断点更新的"新档起点"，提示用户（同一天不提示，避免误报）
   try {
     const since = (loadCfg().eventSince || "").trim();
@@ -256,6 +318,8 @@ function startLogWatch(dir) {
       const ss = listSessions(logDir);
       const last = ss[ss.length - 1];
       if (!last) return;
+      // 先刷新当前地图（进图会写日志），再处理任务事件
+      refreshCurrentMap(last);
       const f = notifFile(logDir, last);
       if (!f) return;
       const evs = scanFile(f).filter(afterSince).map((e) => ({ ...e, session: last }));
@@ -377,7 +441,7 @@ app.whenReady().then(async () => {
   const snapArg = process.argv.find((a) => a.startsWith("--snap="));
 
   const argDir = process.argv.find((a) => a.startsWith("--shots="));
-  const dir = argDir ? argDir.split("=")[1] : DEFAULT_SHOT_DIR;
+  const dir = argDir ? argDir.split("=")[1] : (loadCfg().shotDir || DEFAULT_SHOT_DIR);
   const exists = fs.existsSync(dir);
   startWatch(exists ? dir : null);
   const first = exists ? scanOnce(dir, false) : null;
@@ -389,6 +453,7 @@ app.whenReady().then(async () => {
       firstShot: first,
       appVersion: app.getVersion(),
       onTop: win.isAlwaysOnTop(),
+      currentMap: currentMap ? currentMap.norm : null,
     });
     if (first) send("position", first);
 
@@ -696,6 +761,7 @@ ipcMain.handle("pick-dir", async () => {
   });
   if (r.canceled || !r.filePaths.length) return null;
   const dir = r.filePaths[0];
+  saveCfg({ shotDir: dir });   // 记住，下次启动直接接着监听
   startWatch(dir);
   const first = scanOnce(dir, false);
   return { dir, firstShot: first };

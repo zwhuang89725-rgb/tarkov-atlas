@@ -12,6 +12,7 @@
   let follow = true;
   let last = null;
   let playerMap = null;   // 这条定位属于哪张地图（海关/立交桥世界坐标重叠，只认收到定位时的那张）
+  let liveMap = null;     // 游戏日志里读到的当前地图 norm（最可靠，坐标反推会认错图）
 
   const $ = (id) => document.getElementById(id);
 
@@ -32,7 +33,7 @@
   }
 
   /* ---------- 地图推断：用坐标反查哪张图的 bounds 装得下 ---------- */
-  function inferMap(x, z) {
+  function inferMap(x, z, hint) {
     const S = window.ATLAS;
     if (!S) return null;
     const inside = (m) => {
@@ -46,6 +47,14 @@
       const b = m.bounds;
       return Math.abs((b[1][0] - b[0][0]) * (b[1][1] - b[0][1]));
     };
+    // 0) 游戏日志里的地图名最可靠：中心区/工厂/迷宫这些图的世界坐标几乎完全重叠，
+    //    光靠坐标反推会把中心区认成迷宫。日志只要给得出图，就以它为准——
+    //    有些图的 bounds 数据本身不全，坐标落不进去也不该反过来推翻日志。
+    const prefer = hint || liveMap;
+    if (prefer) {
+      const hit = S.maps.find((m) => m.norm === prefer);
+      if (hit) return hit;
+    }
     // 按包围盒面积升序：越小越具体，优先选（森林/海关这种超大图排后面）
     const cands = S.maps.filter(inside).sort((a, b) => area(a) - area(b));
     if (!cands.length) return null;
@@ -164,7 +173,7 @@
       return;
     }
     let cfg = S.current;
-    const guess = inferMap(pos.x, pos.z);
+    const guess = inferMap(pos.x, pos.z, pos.logMap);
     if (guess && (!S.current || guess.norm !== S.current.norm)) {
       await window.openMap(guess);
       cfg = guess;
@@ -228,6 +237,7 @@
 
   window.atlas.onEnv((env) => {
     injectPanel();
+    if (env.currentMap) liveMap = env.currentMap;
     // 窗口偏矮时折叠地图面板，把空间让给任务列表
     if (innerHeight <= 800) {
       const mp = document.getElementById("panel-maps");
@@ -255,6 +265,14 @@
   };
 
   window.atlas.onPosition(handlePosition);
+
+  // 游戏日志里进图/切图时推来的当前地图名（比截图坐标可靠，坐标区间会重叠）
+  if (window.atlas.onCurrentMap) {
+    window.atlas.onCurrentMap((m) => {
+      if (m && m.norm) liveMap = m.norm;
+      console.log("[atlas] current-map", m && m.raw, m && m.norm);
+    });
+  }
 
   /* ================= 任务进度：来自游戏日志 ================= */
   if (window.atlas.onTaskEvents) {

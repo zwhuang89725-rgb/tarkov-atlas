@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("atlas", {
 
   // 任务进度（读游戏日志）
   onTaskEvents: (cb) => ipcRenderer.on("task-events", (_e, p) => cb(p)),
+  onCurrentMap: (cb) => ipcRenderer.on("current-map", (_e, p) => cb(p)),
   onLogEnv: (cb) => ipcRenderer.on("log-env", (_e, p) => cb(p)),
   getLogEnv: () => ipcRenderer.invoke("log-env"),
   pickLogDir: () => ipcRenderer.invoke("pick-log-dir"),
