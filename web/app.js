@@ -2213,6 +2213,7 @@ window.atlasResetTasks = () => {
  * 点一下**不更新**，只弹窗看这次更新了什么，再点「确定更新」才动手。
  */
 const UPD_KEY = "atlas_update_v1";
+const UPD_LASTVER = "atlas_last_version";   // 上次启动时的版本号，用来在升级后提示一句
 const UPD_TTL = 6 * 3600 * 1000;
 let updInfo = null;
 
@@ -2292,6 +2293,15 @@ async function updCheck(force) {
     const info = await window.atlas.checkUpdate();
     try { localStorage.setItem(UPD_KEY, JSON.stringify({ ts: Date.now(), info })); } catch (e) {}
     updDot(info);
+    // 更新成功后第一次启动：告诉用户「已经升上来了」，不然只有版本号悄悄变了
+    try {
+      const cur = info && info.current;
+      const last = localStorage.getItem(UPD_LASTVER);
+      if (cur) {
+        if (last && last !== cur) tip("已更新到 v" + cur, 4500);
+        localStorage.setItem(UPD_LASTVER, cur);
+      }
+    } catch (e) {}
     return info || null;
   } catch (e) { return null; }
 }
