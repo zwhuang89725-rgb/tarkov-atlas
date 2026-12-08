@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { execFile } = require("child_process");
-const { TASK_STATUS, parseTaskEvents, parseMapName } = require("./logparser");
+const { TASK_STATUS, parseTaskEvents, parseMapName, sessionStart, sortSessions } = require("./logparser");
 const { fetchGoon } = require("./goon");
 const updater = require("./updater");
 
@@ -73,13 +73,13 @@ function scanOnce(dir, notify = true) {
   const parsed = parseShotName(newest);
   if (!parsed) return null;
   parsed.mtime = newestTime;
+  // 附上日志读到的当前地图：前端优先按它选图（截图坐标范围会重叠，反推会认错图）
+  // 按这张截图的时间对会话——游戏刚重启时「截图所属会话」和「最新会话」可能不是同一场
+  const lm = mapForShot(newestTime) || currentMap;
+  parsed.logMap = lm ? lm.norm : null;
   if (lastFile !== newest) {
     lastFile = newest;
-    if (notify) {
-      // 附上日志读到的当前地图：前端优先按它选图（截图坐标范围会重叠，反推会认错图）
-      parsed.logMap = currentMap ? currentMap.norm : null;
-      send("position", parsed);
-    }
+    if (notify) send("position", parsed);
   }
   return parsed;
 }
@@ -163,29 +163,38 @@ function saveCfg(patch) {
   return c;
 }
 
+/* 会话目录按「开始时间」排序（不是字符串）。游戏的名字里时/分/秒不补零，
+ * 字符串排序会把 log_..._8-41-43 排到 log_..._14-28-51 之后，导致常年读旧会话。 */
 function listSessions(dir) {
   try {
-    return fs.readdirSync(dir, { withFileTypes: true })
+    const names = fs.readdirSync(dir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && /^log_\d{4}/.test(d.name))
-      .map((d) => d.name).sort();
+      .map((d) => d.name);
+    return sortSessions(names);
   } catch { return []; }
 }
 
-function notifFile(dir, session) {
+/* 同一类日志可能轮转出多个（application_000.log / _001.log），取 mtime 最新的那个 */
+function newestFile(full, test) {
   try {
-    const full = path.join(dir, session);
-    const f = fs.readdirSync(full).find((n) => n.includes("push-notifications"));
-    return f ? path.join(full, f) : null;
+    let best = null, bestT = -1;
+    for (const n of fs.readdirSync(full)) {
+      if (!test(n)) continue;
+      let st;
+      try { st = fs.statSync(path.join(full, n)); } catch { continue; }
+      if (st.mtimeMs > bestT) { bestT = st.mtimeMs; best = n; }
+    }
+    return best ? path.join(full, best) : null;
   } catch { return null; }
+}
+
+function notifFile(dir, session) {
+  return newestFile(path.join(dir, session), (n) => n.includes("push-notifications"));
 }
 
 // 同一场会话里的 application 日志：进图时会写地图名
 function appLogFile(dir, session) {
-  try {
-    const full = path.join(dir, session);
-    const f = fs.readdirSync(full).find((n) => /application.*\.log$/i.test(n));
-    return f ? path.join(full, f) : null;
-  } catch { return null; }
+  return newestFile(path.join(dir, session), (n) => /application.*\.log$/i.test(n));
 }
 
 // 读文件末尾 N 字节（application 日志动辄几 MB，只看尾部就能判断"最后一次进图"）
@@ -215,16 +224,31 @@ function refreshCurrentMap(session) {
   if (!f) return currentMap;
   let st;
   try { st = fs.statSync(f); } catch { return currentMap; }
+  if (!st.size) return currentMap;        // 刚开游戏，日志还是空的
   if (st.mtimeMs === appMtime) return currentMap;
   appMtime = st.mtimeMs;
-  const hit = parseMapName(readTail(f, 400000));
+  // 2MB 而不是 400KB：一局长会话能把进图那行挤出尾部窗口，读不到就会退回上一张图
+  const hit = parseMapName(readTail(f, 2 * 1024 * 1024));
   if (!hit) return currentMap;
   const changed = !currentMap || currentMap.norm !== hit.norm;
   currentMap = hit;
   if (changed) {
-    log("map ->", hit.raw, hit.norm);
+    log("map ->", hit.raw, hit.norm, hit.ts || "");
     send("current-map", { ...hit, session });
   }
+  return currentMap;
+}
+
+/* 这张截图该用哪场会话的地图名。
+ * 取开始时间不晚于截图的最后一场；但如果截图比「最新一场会话」还早（重扫、切目录
+ * 时带出来的旧图），就不要拿它去翻地图——否则界面会莫名跳回上一场的图。 */
+function mapForShot(ms) {
+  if (!logDir) return currentMap;
+  const ss = listSessions(logDir);
+  if (!ss.length) return currentMap;
+  const newest = ss[ss.length - 1];
+  const tNew = sessionStart(newest);
+  if (!ms || !tNew || ms >= tNew) return refreshCurrentMap(newest);
   return currentMap;
 }
 

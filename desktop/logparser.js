@@ -42,11 +42,38 @@ const NORMS = new Set([
   "the-labyrinth",
 ]);
 
+/* 会话目录名 → 开始时间戳（毫秒）。
+ * 游戏写的是 log_YYYY.MM.DD_H-M-S_<版本>，时/分/秒都不补零：
+ *   log_2026.12.08_8-41-43_...   ← 早上 8 点
+ *   log_2026.12.08_14-28-51_...  ← 下午 14 点
+ * 直接按字符串排序 '8' > '1'，会把早上那场排到下午之后，于是永远盯着旧会话。
+ * 必须解析成时间再比。 */
+function sessionStart(name) {
+  const m = /^log_(\d{4})\.(\d{2})\.(\d{2})_(\d{1,2})-(\d{1,2})-(\d{1,2})/.exec(String(name || ""));
+  if (!m) return 0;
+  return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+}
+
+/* 会话列表按开始时间升序（旧→新）。名字认不出的（时间 0）排最前，不干扰正常会话。 */
+function sortSessions(names) {
+  return (names || []).slice().sort((a, b) => {
+    const d = sessionStart(a) - sessionStart(b);
+    return d !== 0 ? d : String(a).localeCompare(String(b));
+  });
+}
+
+/* 取一行的时间戳前缀（日志每行形如 2026-12-08 15:14:14.899|版本|Info|...） */
+function lineTs(s, at) {
+  const start = s.lastIndexOf("\n", at) + 1;
+  const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})/.exec(s.slice(start, start + 40));
+  return m ? m[1] : null;
+}
+
 /* 从 application 日志文本里取「最后一次进图」记录。
  * 两种写法（新版都写，任取其一）：
  *   [Transit] Flag:Common, RaidId:..., Count:0, Locations:bigmap ->
  *   scene preset path:maps/customs_preset.bundle rcid:bigmap.scenespreset.asset
- * 返回 { raw, norm }，认不出返回 null。 */
+ * 返回 { raw, norm, ts }，认不出返回 null。 */
 function parseMapName(text) {
   const s = String(text || "");
   let best = null, bestAt = -1;
@@ -56,7 +83,7 @@ function parseMapName(text) {
     const norm = NORMS.has(key) ? key : MAP_ALIAS[key];
     if (!norm) return;
     bestAt = at;
-    best = { raw, norm };
+    best = { raw, norm, ts: lineTs(s, at) };
   };
   let m;
   const re1 = /\[Transit\][^\r\n]*?Locations:\s*([A-Za-z0-9_]+)/g;
@@ -106,4 +133,6 @@ function parseTaskEvents(text) {
   return out;
 }
 
-module.exports = { TASK_STATUS, MAP_ALIAS, parseTaskEvents, parseMapName };
+module.exports = {
+  TASK_STATUS, MAP_ALIAS, parseTaskEvents, parseMapName, sessionStart, sortSessions,
+};
