@@ -2285,10 +2285,32 @@ function updProgress(p) {
   }
 }
 
+// 当前实际版本号（问主进程要一次，缓存住）：缓存里存的是「上次查的时候」的版本，
+// 刚升级完那几分钟它会比真实版本旧，光看时间戳就会误判成「还有新版本」。
+let UPD_CUR = null;
+async function updCurrentVersion() {
+  if (UPD_CUR) return UPD_CUR;
+  try {
+    if (window.atlas && window.atlas.getEnv) {
+      const e = await window.atlas.getEnv();
+      if (e && e.appVersion) UPD_CUR = String(e.appVersion);
+    }
+  } catch (err) { /* 拿不到就不做这项校验，退回按时间戳缓存 */ }
+  return UPD_CUR;
+}
+
+function updCacheStaleVersion(c) {
+  const cached = c && c.info && c.info.current;
+  return !!(cached && UPD_CUR && String(cached) !== String(UPD_CUR));
+}
+
 async function updCheck(force) {
   if (!(window.atlas && window.atlas.checkUpdate)) return null;
+  await updCurrentVersion();
   const c = updCached();
-  if (!force && c && Date.now() - c.ts < UPD_TTL) { updDot(c.info); return c.info; }
+  if (!force && c && !updCacheStaleVersion(c) && Date.now() - c.ts < UPD_TTL) {
+    updDot(c.info); return c.info;
+  }
   try {
     const info = await window.atlas.checkUpdate();
     try { localStorage.setItem(UPD_KEY, JSON.stringify({ ts: Date.now(), info })); } catch (e) {}
@@ -2362,9 +2384,11 @@ function initUpdate() {
     pop.classList.add("hidden");
   });
   // 启动就查一次：缓存只挡 10 分钟内的重复查询，否则「刚发的新版本」会被 6 小时缓存藏起来
-  setTimeout(() => {
+  // 另外：缓存里的版本号跟当前实际版本不一致（刚升级完）时必须重查，否则会一直显示绿点
+  setTimeout(async () => {
+    await updCurrentVersion();
     const c0 = updCached();
-    if (!c0 || !c0.ts || Date.now() - c0.ts > 10 * 60 * 1000) updCheck(true);
+    if (!c0 || !c0.ts || updCacheStaleVersion(c0) || Date.now() - c0.ts > 10 * 60 * 1000) updCheck(true);
     else updDot(c0.info);
   }, 3000);
   setInterval(() => updCheck(true), UPD_TTL);

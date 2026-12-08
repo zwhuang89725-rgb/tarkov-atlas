@@ -782,6 +782,7 @@ ipcMain.handle("rescan", () => {
 
 ipcMain.handle("get-env", () => ({
   shotDir: watchDir, dirExists: !!watchDir && fs.existsSync(watchDir),
+  appVersion: app.getVersion(),
 }));
 
 ipcMain.handle("toggle-top", () => {
