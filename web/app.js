@@ -2302,7 +2302,7 @@ async function updOnClick() {
   // 缓存超过 30 分钟就重新查：避免拿几小时前的 old 数据去装一个已经过期的版本
   const c = updCached();
   let info = c && c.info;
-  if (!c || !c.ts || Date.now() - c.ts > 30 * 60 * 1000) info = await updCheck(true);
+  if (!c || !c.ts || Date.now() - c.ts > 5 * 60 * 1000) info = await updCheck(true);
   if (!info || !info.ok) { tip("检查更新失败，可能是网络不通；可以直接去发布页下载", 4200); return; }
   if (!info.hasUpdate) { tip("已是最新版本 v" + info.current, 3000); return; }
   if (!info.asset) { tip("新版本没有可用的安装包，请到发布页手动下载", 4200); return; }
@@ -2351,8 +2351,13 @@ function initUpdate() {
     if (pop.contains(e.target) || e.target.closest("#btn-update")) return;
     pop.classList.add("hidden");
   });
-  setTimeout(() => updCheck(false), 3000);   // 别跟首屏抢网络
-  setInterval(() => updCheck(false), UPD_TTL);
+  // 启动就查一次：缓存只挡 10 分钟内的重复查询，否则「刚发的新版本」会被 6 小时缓存藏起来
+  setTimeout(() => {
+    const c0 = updCached();
+    if (!c0 || !c0.ts || Date.now() - c0.ts > 10 * 60 * 1000) updCheck(true);
+    else updDot(c0.info);
+  }, 3000);
+  setInterval(() => updCheck(true), UPD_TTL);
 }
 
 window.atlasTip = tip;
