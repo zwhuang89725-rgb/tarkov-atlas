@@ -438,6 +438,15 @@ app.whenReady().then(async () => {
   createWindow();
   log("argv", process.argv.join(" "));
 
+  // 每次启动顺手清更新残留（跳过 2 分钟内新建的：那可能是刚完成的替换脚本还在收尾）
+  setTimeout(() => {
+    try {
+      const root = path.join(os.tmpdir(), "TarkovAtlas-update");
+      const gone = updater.sweepOld(root, null, 120000);
+      if (gone.length) log("update temp swept", gone.join(","));
+    } catch (e) { /* 清理失败不影响启动 */ }
+  }, 15000);
+
   // 自检模式：--snap=<png路径> 启动后抓窗口截图再退出（远程验证用）
   const snapArg = process.argv.find((a) => a.startsWith("--snap="));
 

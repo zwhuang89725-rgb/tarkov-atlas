@@ -170,13 +170,17 @@ function newWorkDir() {
 }
 
 // 顺手清掉旧的工作目录；删不掉（文件被占用）就留着，绝不能因此中断更新
-function sweepOld(root, keep) {
+// minAgeMs：只清「有一定年纪」的目录——刚启动时那次替换脚本可能还在跑，别把它删了
+function sweepOld(root, keep, minAgeMs) {
   let names = [];
   try { names = fs.readdirSync(root); } catch (e) { return []; }
   const gone = [];
   for (const n of names) {
     const p = path.join(root, n);
     if (keep && p === keep) continue;
+    if (minAgeMs) {
+      try { if (Date.now() - fs.statSync(p).mtimeMs < minAgeMs) continue; } catch (e) { continue; }
+    }
     try {
       fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
       gone.push(n);
