@@ -159,6 +159,32 @@ function validatePackage(root) {
   return { ok: missing.length === 0, missing };
 }
 
+// 每次更新都用新的工作目录：Windows 上旧目录里的文件可能被杀软/索引器占用，
+// rmSync 会直接抛 ENOTEMPTY —— 一旦清理放在主干流程里，一次失败就把整次更新废掉。
+function newWorkDir() {
+  const root = path.join(os.tmpdir(), "TarkovAtlas-update");
+  fs.mkdirSync(root, { recursive: true });
+  const dir = path.join(root, "v" + Date.now());
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+// 顺手清掉旧的工作目录；删不掉（文件被占用）就留着，绝不能因此中断更新
+function sweepOld(root, keep) {
+  let names = [];
+  try { names = fs.readdirSync(root); } catch (e) { return []; }
+  const gone = [];
+  for (const n of names) {
+    const p = path.join(root, n);
+    if (keep && p === keep) continue;
+    try {
+      fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+      gone.push(n);
+    } catch (e) { /* 占用中就下次再说 */ }
+  }
+  return gone;
+}
+
 // 生成「等进程退出 → 覆盖 → 重启」的脚本
 // 为什么不是 .cmd：主进程是隐藏启动（无控制台），cmd 里 `tasklist | find` 的 find
 // 会等 stdin 一直不退出——表现为一个黑框卡住、替换永远不执行（实测踩到过）。
@@ -206,5 +232,6 @@ function launchApply(vbs) {
 
 module.exports = {
   REPO, EXE, compareVersions, checkLatest, download, sha256File,
-  extractZip, findAppRoot, validatePackage, writeApplyScript, launchApply,
+  extractZip, findAppRoot, validatePackage, newWorkDir, sweepOld,
+  writeApplyScript, launchApply,
 };

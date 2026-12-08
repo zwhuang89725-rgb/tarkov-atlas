@@ -956,14 +956,14 @@ ipcMain.handle("update-check", async () => {
 
 ipcMain.handle("update-install", async (_e, info) => {
   const appDir = path.dirname(app.getPath("exe"));
-  const tmp = path.join(os.tmpdir(), "TarkovAtlas-update");
+  let tmp = null;
   try {
     if (!app.isPackaged) throw new Error("开发模式下不自动更新");
     if (!info || !info.asset || !/\.zip$/i.test(String(info.asset.name || ""))) {
       throw new Error("没有可用的安装包，请到发布页手动下载");
     }
-    fs.rmSync(tmp, { recursive: true, force: true });
-    fs.mkdirSync(tmp, { recursive: true });
+    tmp = updater.newWorkDir();                 // 每次一个新目录：老目录删不掉也不影响本次
+    updater.sweepOld(path.dirname(tmp), tmp);   // 顺手清旧的，失败就算了
     const zip = path.join(tmp, String(info.asset.name));
 
     send("update-progress", { phase: "download", got: 0, total: info.asset.size || 0 });
