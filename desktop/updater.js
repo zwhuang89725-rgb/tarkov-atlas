@@ -151,6 +151,14 @@ function findAppRoot(stage) {
   return null;
 }
 
+// 替换前自检：解压出来的必须同时有主程序和 app.asar，否则宁可不动现有安装
+function validatePackage(root) {
+  const missing = [];
+  if (!fs.existsSync(path.join(root, EXE))) missing.push(EXE);
+  if (!fs.existsSync(path.join(root, "resources", "app.asar"))) missing.push("resources/app.asar");
+  return { ok: missing.length === 0, missing };
+}
+
 // 生成「等进程退出 → 覆盖 → 重启」的批处理
 function writeApplyScript(opts) {
   const tmp = opts.tmpDir || path.join(os.tmpdir(), "TarkovAtlas-update");
@@ -187,5 +195,5 @@ function launchApply(bat) {
 
 module.exports = {
   REPO, EXE, compareVersions, checkLatest, download, sha256File,
-  extractZip, findAppRoot, writeApplyScript, launchApply,
+  extractZip, findAppRoot, validatePackage, writeApplyScript, launchApply,
 };

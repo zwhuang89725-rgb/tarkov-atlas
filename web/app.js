@@ -2299,8 +2299,10 @@ async function updCheck(force) {
 async function updOnClick() {
   const pop = document.getElementById("update-pop");
   if (pop && !pop.classList.contains("hidden")) { pop.classList.add("hidden"); return; }
-  let info = (updCached() || {}).info;
-  if (!info) info = await updCheck(true);
+  // 缓存超过 30 分钟就重新查：避免拿几小时前的 old 数据去装一个已经过期的版本
+  const c = updCached();
+  let info = c && c.info;
+  if (!c || !c.ts || Date.now() - c.ts > 30 * 60 * 1000) info = await updCheck(true);
   if (!info || !info.ok) { tip("检查更新失败，可能是网络不通；可以直接去发布页下载", 4200); return; }
   if (!info.hasUpdate) { tip("已是最新版本 v" + info.current, 3000); return; }
   if (!info.asset) { tip("新版本没有可用的安装包，请到发布页手动下载", 4200); return; }

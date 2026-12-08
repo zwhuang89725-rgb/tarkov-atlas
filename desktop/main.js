@@ -983,7 +983,9 @@ ipcMain.handle("update-install", async (_e, info) => {
     const how = await updater.extractZip(zip, stage);
     const root = updater.findAppRoot(stage);
     if (!root) throw new Error("压缩包结构不认识，没找到 " + updater.EXE);
-    log("update extracted", "by", how, "root", root);
+    const chk = updater.validatePackage(root);
+    if (!chk.ok) throw new Error("安装包不完整（缺 " + chk.missing.join(" / ") + "），已中止，现有文件未动");
+    log("update extracted", "by", how, "root", root, "validated");
 
     send("update-progress", { phase: "apply" });
     const bat = updater.writeApplyScript({ stageRoot: root, appDir, tmpDir: tmp });
