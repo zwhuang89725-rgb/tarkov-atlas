@@ -271,6 +271,12 @@
     window.atlas.onCurrentMap((m) => {
       if (m && m.norm) liveMap = m.norm;
       console.log("[atlas] current-map", m && m.raw, m && m.norm);
+      // 启动时定位事件可能早于日志就绪，那张截图没有 logMap、只能按坐标猜图。
+      // 日志一到就纠正一次，否则界面会一直停在猜错的那张图上（文字已改正、标记没跟着走）。
+      if (last && !last.logMap && m && m.norm) {
+        last.logMap = m.norm;
+        applyPosition(last).catch(() => {});
+      }
     });
   }
 

@@ -476,6 +476,15 @@ app.whenReady().then(async () => {
 
   const argDir = process.argv.find((a) => a.startsWith("--shots="));
   const dir = argDir ? argDir.split("=")[1] : (loadCfg().shotDir || DEFAULT_SHOT_DIR);
+
+  // 先把日志目录从配置里读出来。日志轮询要等界面挂好监听（下面 800ms 后）才启动，
+  // 但截图定位在 startWatch 里立刻就跑——没有这个目录，第一张截图只能按坐标猜图，
+  // 海关/立交桥这种坐标重叠的图必猜错。这里只取路径，不启动轮询。
+  if (!logDir) {
+    const savedLogDir = String(loadCfg().logDir || "").trim();
+    if (savedLogDir && fs.existsSync(savedLogDir)) logDir = savedLogDir;
+  }
+
   const exists = fs.existsSync(dir);
   startWatch(exists ? dir : null);
   const first = exists ? scanOnce(dir, false) : null;
