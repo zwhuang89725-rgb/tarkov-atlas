@@ -159,36 +159,47 @@ function validatePackage(root) {
   return { ok: missing.length === 0, missing };
 }
 
-// 生成「等进程退出 → 覆盖 → 重启」的批处理
+// 生成「等进程退出 → 覆盖 → 重启」的脚本
+// 为什么不是 .cmd：主进程是隐藏启动（无控制台），cmd 里 `tasklist | find` 的 find
+// 会等 stdin 一直不退出——表现为一个黑框卡住、替换永远不执行（实测踩到过）。
+// 改成 PowerShell 负责等待/拷贝，再用 VBS 以「窗口样式 0」拉起，全程无窗口。
 function writeApplyScript(opts) {
   const tmp = opts.tmpDir || path.join(os.tmpdir(), "TarkovAtlas-update");
   fs.mkdirSync(tmp, { recursive: true });
-  const bat = path.join(tmp, "apply-update.cmd");
+  const ps1 = path.join(tmp, "apply-update.ps1");
+  const vbs = path.join(tmp, "apply-update.vbs");
   const copyLog = path.join(tmp, "apply.log");
-  const lines = [
-    "@echo off",
-    "chcp 65001 >nul",
-    "set \"SRC=" + opts.stageRoot + "\"",
-    "set \"DST=" + opts.appDir + "\"",
-    ":wait",
-    "tasklist /fi \"imagename eq " + EXE + "\" | find /i \"" + EXE + "\" >nul",
-    "if not errorlevel 1 (",
-    "  timeout /t 1 /nobreak >nul",
-    "  goto wait",
-    ")",
-    // 散装目录 resources\\app 的优先级高于 app.asar：存在时 Electron 跑的是它，
+  const procName = EXE.replace(/\.exe$/i, "");
+  const q = (x) => "'" + String(x).replace(/'/g, "''") + "'";
+
+  const ps = [
+    "$ErrorActionPreference = 'Continue'",
+    "Start-Sleep -Milliseconds 600",
+    "while (Get-Process -Name " + q(procName) + " -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 }",
+    "$src = " + q(opts.stageRoot),
+    "$dst = " + q(opts.appDir),
+    // 散装目录 resources\app 的优先级高于 app.asar：存在时 Electron 跑的是它，
     // 只换 asar 等于没换（装完还是旧代码、版本号不变、会一直提示更新）。先清掉。
-    "if exist \"%SRC%\\resources\\app.asar\" if exist \"%DST%\\resources\\app\" rd /s /q \"%DST%\\resources\\app\"",
-    "robocopy \"%SRC%\" \"%DST%\" /E /R:2 /W:2 /NFL /NDL /NJH /NJS /NP > \"" + copyLog + "\" 2>&1",
-    "start \"\" \"" + path.join(opts.appDir, EXE) + "\"",
-  ];
-  fs.writeFileSync(bat, lines.join("\r\n") + "\r\n", "utf8");
-  return bat;
+    "if ((Test-Path (Join-Path $src 'resources\\app.asar')) -and (Test-Path (Join-Path $dst 'resources\\app'))) {",
+    "  Remove-Item -LiteralPath (Join-Path $dst 'resources\\app') -Recurse -Force -ErrorAction SilentlyContinue",
+    "}",
+    "robocopy $src $dst /E /R:2 /W:2 /NFL /NDL /NJH /NJS /NP > " + q(copyLog) + " 2>&1",
+    "Add-Content -Path " + q(copyLog) + " -Value ('robocopy exit ' + $LASTEXITCODE)",
+    "if (Test-Path (Join-Path $dst " + q(EXE) + ")) { Start-Process -FilePath (Join-Path $dst " + q(EXE) + ") }",
+  ].join("\r\n");
+  fs.writeFileSync(ps1, ps, "utf8");
+
+  // 0 = 隐藏窗口；由 wscript 拉起，连一闪而过的控制台都不会有
+  const vbsBody =
+    'Set sh = CreateObject("WScript.Shell")\r\n' +
+    'sh.Run "powershell -NoProfile -ExecutionPolicy Bypass -File ""' + ps1 + '""", 0, False\r\n';
+  fs.writeFileSync(vbs, vbsBody, "utf8");
+  return vbs;
 }
 
-// 分离启动批处理：本进程退不退出都不影响它继续跑
-function launchApply(bat) {
-  const child = spawn("cmd.exe", ["/c", bat], { detached: true, stdio: "ignore", windowsHide: true });
+// 分离启动：本进程退不退出都不影响它继续跑
+function launchApply(vbs) {
+  const child = spawn("wscript.exe", [vbs], { detached: true, stdio: "ignore", windowsHide: true });
   child.unref();
   return true;
 }
