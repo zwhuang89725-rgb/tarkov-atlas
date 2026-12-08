@@ -77,6 +77,7 @@ function scanOnce(dir, notify = true) {
   // 按这张截图的时间对会话——游戏刚重启时「截图所属会话」和「最新会话」可能不是同一场
   const lm = mapForShot(newestTime) || currentMap;
   parsed.logMap = lm ? lm.norm : null;
+  lastPos = parsed;          // 小地图后开也要能立刻显示当前位置
   if (lastFile !== newest) {
     lastFile = newest;
     if (notify) send("position", parsed);
@@ -86,6 +87,8 @@ function scanOnce(dir, notify = true) {
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  // 小地图浮窗是同一条数据流的第二个订阅者（position / current-map 都要收到）
+  if (miniWin && !miniWin.isDestroyed()) miniWin.webContents.send(channel, payload);
 }
 
 function log(...args) {
@@ -458,9 +461,212 @@ function createWindow() {
   win.on("closed", () => { win = null; });
 }
 
+/* ---------- 小地图浮窗（画中画） ----------
+ * 独立置顶窗口：圆角方形、不占任务栏、开完不抢焦点。
+ * 只画底图 + 自己（含朝向/短轨迹）+ 撤离点，跟着定位平移，不缩放。
+ * 能盖住游戏的前提是游戏用「全屏无边框」；独占全屏会盖住任何置顶窗（Windows 的规则）。
+ */
+let miniWin = null;
+let lastPos = null;          // 最近一次解析出的位置（后开的小窗要立刻能画）
+let miniSize = 420;          // 正方形边长；= / - 热键按 40 一档调
+
+function createMini() {
+  if (miniWin && !miniWin.isDestroyed()) return miniWin;
+  const c = loadCfg();
+  log("mini creating, cfgSize", c.miniSize, "xl", c.miniX, "yl", c.miniY);
+  miniSize = Math.max(240, Math.min(900, +c.miniSize || 420));
+  const opt = {
+    width: miniSize, height: miniSize,
+    frame: false, transparent: true, backgroundColor: "#00000000",
+    // resizable 必须是 true：frameless 窗口在 Windows 上 resizable:false 时
+    // 程序化 setSize/setBounds 会被忽略，「左下角拖拽缩放」和 = / - 就都失效了
+    resizable: true, minWidth: 240, minHeight: 240, maxWidth: 900, maxHeight: 900,
+    maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, hasShadow: false, show: false, title: "Atlas 小地图",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,     // 游戏在前台时浏览器会把后台窗口降频，小窗要一直跟
+    },
+  };
+  if (typeof c.miniX === "number" && typeof c.miniY === "number") { opt.x = c.miniX; opt.y = c.miniY; }
+  miniWin = new BrowserWindow(opt);
+  miniWin.setAlwaysOnTop(true, "screen-saver");
+  // 上次的位置可能来自另一套分辨率/另一台显示器，开之前先夹一次
+  if (typeof c.miniX === "number" && typeof c.miniY === "number") {
+    const [cx, cy] = clampMiniPos(c.miniX, c.miniY);
+    miniWin.setPosition(cx, cy, false);
+  }
+  miniWin.loadFile(path.join(__dirname, "renderer", "mini.html"));
+  miniWin.once("ready-to-show", () => { if (miniWin && !miniWin.isDestroyed()) miniWin.showInactive(); });
+  miniWin.webContents.on("did-finish-load", () => {
+    if (!miniWin || miniWin.isDestroyed()) return;
+    miniWin.webContents.send("mini-init", { mapNorm: currentMap ? currentMap.norm : null, size: miniSize });
+    if (lastPos) miniWin.webContents.send("position", lastPos);
+    if (miniSyncCache) miniWin.webContents.send("mini-sync", miniSyncCache);   // 小窗后开也补上标点
+    registerHotkeys();      // 小窗开着才注册 = / -（否则会在别处吞掉按键）
+    log("mini open", miniSize);
+  });
+  miniWin.on("move", () => {
+    if (!miniWin || miniWin.isDestroyed()) return;
+    // 拖动时每帧都会触发，写配置要防抖，否则一路拖一路写盘
+    // 注意用 move 不用 moved：moved 在部分平台/程序化 setPosition 时不触发
+    clearTimeout(miniWin._posTimer);
+    miniWin._posTimer = setTimeout(() => {
+      if (!miniWin || miniWin.isDestroyed()) return;
+      const [nx, ny] = miniWin.getPosition();
+      saveCfg({ miniX: nx, miniY: ny });     // 记住位置，下次开在原地
+    }, 400);
+  });
+  miniWin.on("closed", () => {
+    miniWin = null;
+    saveCfg({ miniOpen: false });
+    registerHotkeys();
+    log("mini closed");
+  });
+  return miniWin;
+}
+
+function closeMini() {
+  if (miniWin && !miniWin.isDestroyed()) miniWin.close();
+  miniWin = null;
+}
+
+function toggleMini() {
+  if (miniWin && !miniWin.isDestroyed()) { closeMini(); return false; }
+  createMini();
+  saveCfg({ miniOpen: true });
+  return true;
+}
+
+function resizeMini(delta) {
+  if (!miniWin || miniWin.isDestroyed()) return miniSize;
+  miniSize = Math.max(240, Math.min(900, (miniSize || 420) + delta));
+  miniWin.setSize(miniSize, miniSize, false);
+  saveCfg({ miniSize });
+  // 窗口尺寸变了要让 Leaflet 重新量一次，否则底图按旧尺寸算、整体错位
+  miniWin.webContents.executeJavaScript("window.ATLAS_MINI_RESIZE && window.ATLAS_MINI_RESIZE()").catch(() => {});
+  return miniSize;
+}
+
+/* 拖动时把窗口夹在所有显示器的并集里，至少留 80px 能抓回来（防止拖到看不见的地方） */
+function clampMiniPos(x, y) {
+  try {
+    const { screen } = require("electron");
+    const ds = screen.getAllDisplays();
+    if (!ds.length) return [Math.round(x), Math.round(y)];
+    const minX = Math.min(...ds.map((d) => d.bounds.x));
+    const minY = Math.min(...ds.map((d) => d.bounds.y));
+    const maxX = Math.max(...ds.map((d) => d.bounds.x + d.bounds.width));
+    const maxY = Math.max(...ds.map((d) => d.bounds.y + d.bounds.height));
+    const keep = 80;
+    return [
+      Math.max(minX - miniSize + keep, Math.min(maxX - keep, Math.round(x))),
+      Math.max(minY, Math.min(maxY - keep, Math.round(y))),
+    ];
+  } catch (e) {
+    return [Math.round(x), Math.round(y)];
+  }
+}
+
 app.whenReady().then(async () => {
   createWindow();
   log("argv", process.argv.join(" "));
+
+  /* 小地图自检（远程验证用）：
+   *   --mini                 启动就开小窗
+   *   --mini-map=<norm>      指定地图（没游戏日志时用来出图）
+   *   --mini-pos=x,z         伪造一次定位（验证玩家箭头与跟随）
+   *   --mini-snap=<png>      截小窗的图
+   *   --mini-dump=<json>     导出小窗状态（地图/缩放/箭头数/轨迹长度）
+   *   --mini-quit            自检结束退出
+   */
+  const miniSelfCheck = process.argv.find((a) =>
+    a === "--mini" || a.startsWith("--mini-snap=") || a.startsWith("--mini-dump=") || a.startsWith("--mini-map="));
+  if (miniSelfCheck) {
+    log("mini selfcheck mode", process.argv.join(" ").slice(0, 120));
+    setTimeout(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const p = (k) => (process.argv.find((a) => a.startsWith(k)) || "").split("=").slice(1).join("=");
+      try {
+        if (!miniWin) { createMini(); saveCfg({ miniOpen: true }); }
+        await wait(2500);
+        if (!miniWin || miniWin.isDestroyed()) { console.log("MINI_NOWIN"); if (process.argv.includes("--mini-quit")) app.quit(); return; }
+        const mp = p("--mini-map=");
+        if (mp) { await miniWin.webContents.executeJavaScript(`window.ATLAS_MINI_OPEN && window.ATLAS_MINI_OPEN(${JSON.stringify(mp)})`).catch(() => {}); await wait(1800); }
+        const pos = p("--mini-pos=");
+        if (pos) {
+          const [mx, mz] = pos.split(",").map(Number);
+          await miniWin.webContents.executeJavaScript(
+            `window.ATLAS_MINI_POS && window.ATLAS_MINI_POS(${mx}, ${mz}, ${JSON.stringify(mp || null)})`
+          ).catch((e) => log("mini pos fail", String(e)));
+          await wait(900);
+        }
+        // 左下角拖拽缩放：走与界面相同的 IPC 路径
+        const sz = p("--mini-sizer=");
+        if (sz) {
+          await miniWin.webContents.executeJavaScript(
+            `window.ATLAS_MINI_SIZER && window.ATLAS_MINI_SIZER(${Number(sz)})`
+          ).catch((e) => log("mini sizer fail", String(e)));
+          await wait(800);
+        }
+        // 标点同步：在主窗里点两行图层（钥匙门 / PMC 出生点），看小窗是否跟着变
+        if (process.argv.includes("--mini-pins-test") && win) {
+          const r = await win.webContents.executeJavaScript(`(function(){
+            const keys = ['locks','spawnPmc'];
+            const out = [];
+            keys.forEach(function(k){
+              const row = document.querySelector('.layer-row[data-k="' + k + '"]');
+              if (row) { row.click(); out.push(k); }
+            });
+            return out.join(',') || 'none';
+          })()`).catch((e) => "ERR " + e.message);
+          log("mini pins test click", String(r));
+          await wait(1600);
+        }
+        const dumpArg = p("--mini-dump=");
+        if (dumpArg) {
+          const j = await miniWin.webContents.executeJavaScript(`JSON.stringify((function(){
+            const st = window.ATLAS_MINI_STATE ? window.ATLAS_MINI_STATE() : {};
+            const el = document.getElementById('m');
+            const svg = el ? el.querySelector('svg') : null;
+            st.contW = el ? Math.round(el.getBoundingClientRect().width) : -1;
+            st.contH = el ? Math.round(el.getBoundingClientRect().height) : -1;
+            st.svgW = svg ? Math.round(svg.getBoundingClientRect().width) : -1;
+            st.pm = document.querySelectorAll('.pm').length;
+            st.ex = document.querySelectorAll('.ex').length;
+            st.title = (document.getElementById('mname') || {}).textContent || '';
+            return st;
+          })())`).catch((e) => "MINI_DUMP_ERR " + e.message);
+          fs.writeFileSync(dumpArg, j);
+          console.log("MINI_DUMP " + j);
+          log("mini dump", j);
+          // 窗口真实位置/大小只能从主进程拿（渲染层看不到）
+          try {
+            const o = JSON.parse(j);
+            o.winPos = miniWin.getPosition();
+            o.winSize = miniWin.getSize();
+            fs.writeFileSync(dumpArg, JSON.stringify(o));
+            console.log("MINI_WINPOS " + o.winPos.join(",") + " size " + o.winSize.join("x"));
+          } catch (e) {}
+        }
+        const snapArg = p("--mini-snap=");
+        if (snapArg) {
+          const png = await miniWin.webContents.capturePage();
+          fs.writeFileSync(snapArg, png.toPNG());
+          console.log("MINI_SNAP_OK " + snapArg);
+        }
+      } catch (e) {
+        console.log("MINI_SNAP_FAIL " + (e && e.message));
+      } finally {
+        if (process.argv.includes("--mini-quit")) app.quit();
+      }
+    }, 1600);
+  } else {
+    // 上次开着就接着开（不抢焦点）
+    setTimeout(() => { try { if (loadCfg().miniOpen) createMini(); } catch (e) {} }, 1500);
+  }
 
   // 每次启动顺手清更新残留（跳过 2 分钟内新建的：那可能是刚完成的替换脚本还在收尾）
   setTimeout(() => {
@@ -781,10 +987,27 @@ ipcMain.handle("gamma-set", (_e, v) => applyGamma(v));
 
 // 视觉方案热键：渲染层把 {key,gamma,brightness,contrast} 列表传过来，主进程全局注册
 let gammaBindings = [];
-ipcMain.handle("gamma-hotkeys", (_e, list) => {
+
+/* 小地图热键（可自定义，存在 atlas-config.json 的 miniKeys 里）
+ * 默认 ` 开关、= 放大、- 缩小（社区工具里最顺手的三个键位） */
+const MINI_KEY_DEFAULT = { toggle: "`", up: "=", down: "-" };
+function miniKeys() {
+  const k = (loadCfg().miniKeys) || {};
+  const pick = (v, d) => (typeof v === "string" && v.trim() ? v.trim() : d);
+  return {
+    toggle: pick(k.toggle, MINI_KEY_DEFAULT.toggle),
+    up: pick(k.up, MINI_KEY_DEFAULT.up),
+    down: pick(k.down, MINI_KEY_DEFAULT.down),
+  };
+}
+
+/* 唯一的全局热键注册入口。
+ * 原来 gamma-hotkeys 里直接 globalShortcut.unregisterAll()，会把小地图的键一起清掉，
+ * 所以集中在这里：gamma 方案（F2~F6）+ 小地图（默认 ` 开关、=/- 调大小）。
+ * =/- 只在小窗开着时注册——全局热键优先于输入框，常开会把主窗搜索框的「=」吃掉。 */
+function registerHotkeys() {
   const { globalShortcut } = require("electron");
   try { globalShortcut.unregisterAll(); } catch (e) {}
-  gammaBindings = Array.isArray(list) ? list.filter((x) => x && x.key) : [];
   let ok = 0;
   const failed = [];
   gammaBindings.forEach((p) => {
@@ -796,10 +1019,109 @@ ipcMain.handle("gamma-hotkeys", (_e, list) => {
       else failed.push(p.key);
     } catch (e) { failed.push(p.key); log("hotkey throw", p.key, e.message); }
   });
+
+  const mk = miniKeys();
+  const miniKeys2 = [{ key: mk.toggle, fn: () => toggleMini() }];
+  if (miniWin && !miniWin.isDestroyed()) {
+    miniKeys2.push({ key: mk.up, fn: () => resizeMini(40) });
+    miniKeys2.push({ key: mk.down, fn: () => resizeMini(-40) });
+  }
+  const miniFailed = [];
+  miniKeys2.forEach((k) => {
+    try { if (!globalShortcut.register(k.key, k.fn)) miniFailed.push(k.key); }
+    catch (e) { miniFailed.push(k.key); log("mini hotkey throw", k.key, e.message); }
+  });
+
   log("hotkeys", ok + "/" + gammaBindings.length,
       "failed:", failed.length ? failed.join(",") : "none",
-      "keys:", gammaBindings.map((x) => x.key).join(",") || "none");
-  return { ok, total: gammaBindings.length, failed };
+      "keys:", gammaBindings.map((x) => x.key).join(",") || "none",
+      "mini:", miniKeys2.map((x) => x.key).join(","),
+      "miniFailed:", miniFailed.length ? miniFailed.join(",") : "none");
+  return { ok, total: gammaBindings.length, failed, miniKeys: mk, miniFailed };
+}
+
+ipcMain.handle("gamma-hotkeys", (_e, list) => {
+  gammaBindings = Array.isArray(list) ? list.filter((x) => x && x.key) : [];
+  return registerHotkeys();
+});
+
+/* ---------- 小地图浮窗 IPC ---------- */
+ipcMain.handle("mini-state", () => ({
+  on: !!(miniWin && !miniWin.isDestroyed()),
+  size: miniSize,
+  mapNorm: currentMap ? currentMap.norm : null,
+}));
+ipcMain.handle("mini-toggle", () => {
+  const on = toggleMini();
+  const r = registerHotkeys();       // 开窗后 =/- 才生效，顺手回报注册失败（被占用）
+  return { on, size: miniSize, failed: r.miniFailed };
+});
+ipcMain.handle("mini-close", () => { closeMini(); return true; });
+ipcMain.handle("mini-resize", (_e, delta) => resizeMini(+delta || 0));
+
+/* 小地图标点同步（主窗 → 主进程 → 小窗） */
+let miniResize = null;
+ipcMain.on("mini-sync", (_e, payload) => {
+  if (!payload || !Array.isArray(payload.pins)) return;
+  miniSyncCache = payload;
+  if (miniWin && !miniWin.isDestroyed()) miniWin.webContents.send("mini-sync", payload);
+});
+let miniSyncCache = null;      // 主窗最近一次推来的标点快照（小窗后开也要能补上）
+
+ipcMain.handle("mini-sync-get", () => miniSyncCache);
+
+ipcMain.handle("mini-resize-start", () => {
+  if (!miniWin || miniWin.isDestroyed()) return false;
+  const b = miniWin.getBounds();
+  miniResize = b;
+  return b;
+});
+ipcMain.on("mini-resize-move", (_e, dx) => {
+  if (!miniWin || miniWin.isDestroyed() || !miniResize) return;
+  // 左下角把手：右下角固定，往左上方向长
+  const size = Math.max(240, Math.min(900, miniResize.width - (Number(dx) || 0)));
+  const right = miniResize.x + miniResize.width;
+  const bottom = miniResize.y + miniResize.height;
+  miniSize = size;
+  miniWin.setBounds({ x: Math.round(right - size), y: Math.round(bottom - size), width: size, height: size }, false);
+});
+ipcMain.on("mini-resize-end", () => {
+  miniResize = null;
+  if (!miniWin || miniWin.isDestroyed()) return;
+  saveCfg({ miniSize });
+  const [x, y] = miniWin.getPosition();
+  saveCfg({ miniX: x, miniY: y });
+  // 尺寸变了要让 Leaflet 重新量一次，否则底图按旧尺寸算、整体错位
+  miniWin.webContents.executeJavaScript("window.ATLAS_MINI_RESIZE && window.ATLAS_MINI_RESIZE()").catch(() => {});
+});
+
+/* 自定义小地图热键：先落盘再注册，注册不上就回滚（别让用户以为设上了） */
+ipcMain.handle("mini-keys-get", () => miniKeys());
+ipcMain.handle("mini-keys", (_e, patch) => {
+  const cur = miniKeys();
+  const next = { ...cur };
+  if (patch && typeof patch === "object") {
+    for (const k of ["toggle", "up", "down"]) {
+      if (typeof patch[k] === "string" && patch[k].trim()) next[k] = patch[k].trim();
+    }
+  }
+  if (JSON.stringify(next) === JSON.stringify(cur)) return { ok: true, keys: cur, failed: [] };
+  // 三个键不能重复（否则后注册的那个必然失败，用户还看不出为什么）
+  const vals = [next.toggle, next.up, next.down].map((x) => String(x).toLowerCase());
+  if (new Set(vals).size !== vals.length) {
+    return { ok: false, failed: [next.toggle], keys: cur, reason: "dup" };
+  }
+  saveCfg({ miniKeys: next });
+  const r = registerHotkeys();
+  // 小窗没开时 up/down 不注册，冲突只能等开窗时暴露 —— 但开关键是恒久注册的，冲突当场能抓到
+  if (r.miniFailed.length && (miniWin && !miniWin.isDestroyed() ? true : r.miniFailed.includes(next.toggle))) {
+    saveCfg({ miniKeys: cur });
+    registerHotkeys();
+    log("mini keys rejected", JSON.stringify(next), "failed", r.miniFailed.join(","));
+    return { ok: false, failed: r.miniFailed, keys: cur };
+  }
+  log("mini keys set", JSON.stringify(next), "miniFailed:", r.miniFailed.join(",") || "none");
+  return { ok: true, keys: next, failed: r.miniFailed };
 });
 
 ipcMain.handle("pick-dir", async () => {

@@ -197,6 +197,92 @@
   }
 
   /* ---------- 面板 ---------- */
+  /* ---------- 小地图热键自定义 ----------
+   * 点一下键帽 → 按下想要的键 → 主进程试注册，注册不上就回滚（被别的程序占用 / 与 F2~F6 冲突） */
+  const KEYMAP = {
+    " ": "Space", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+    Enter: "Return", Backspace: "Backspace", Tab: "Tab", Delete: "Delete", Insert: "Insert",
+    Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown",
+  };
+  const MINI_DEFAULTS = { toggle: "`", up: "=", down: "-" };
+
+  function accelFromEvent(e) {
+    if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return null;   // 只按住修饰键，继续等
+    const mods = [];
+    if (e.ctrlKey) mods.push("Ctrl");
+    if (e.altKey) mods.push("Alt");
+    if (e.shiftKey) mods.push("Shift");
+    if (e.metaKey) mods.push("Super");
+    let k = KEYMAP[e.key];
+    if (!k) {
+      if (/^F\d{1,2}$/.test(e.key)) k = e.key.toUpperCase();
+      else if (e.key.length === 1) k = e.key.toUpperCase();   // Electron 加速键的规范写法是大写
+      else return null;                    // 媒体键等不认识的不收
+    }
+    return mods.concat(k).join("+");
+  }
+
+  function bindMiniKeys() {
+    const box = $("mk-keys");
+    if (!box || box.dataset.bound) return;
+    box.dataset.bound = "1";
+    const A = window.atlas;
+    if (!A || !A.getMiniKeys) { box.style.display = "none"; return; }
+
+    const caps = [...box.querySelectorAll(".keycap")];
+    const reset = $("mk-reset");
+    const paint = (keys) => caps.forEach((b) => { b.textContent = (keys && keys[b.dataset.k]) || "—"; });
+    A.getMiniKeys().then(paint).catch(() => {});
+
+    let capturing = null;
+    caps.forEach((b) => {
+      b.onclick = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (capturing && capturing !== b) capturing.classList.remove("cap");
+        capturing = b;
+        b.classList.add("cap");
+        b.textContent = "按键…";
+      };
+    });
+
+    document.addEventListener("keydown", async (e) => {
+      if (!capturing) return;
+      e.preventDefault(); e.stopPropagation();
+      const btn = capturing;
+      const slot = btn.dataset.k;
+      if (e.key === "Escape") {                       // Esc 取消
+        btn.classList.remove("cap"); capturing = null;
+        A.getMiniKeys().then(paint).catch(() => {});
+        return;
+      }
+      const acc = accelFromEvent(e);
+      if (!acc) return;                               // 只按了修饰键，继续等下一个键
+      capturing = null;
+      btn.classList.remove("cap");
+      const r = await A.setMiniKeys({ [slot]: acc });
+      paint(r && r.keys);
+      const failed = (r && r.failed) || [];
+      if (r && r.ok && !failed.length) {
+        if (window.atlasTip) window.atlasTip(`小地图热键已设为 ${acc}`, 2200);
+      } else if (r && r.ok) {
+        if (window.atlasTip) window.atlasTip(`已保存 ${acc}，但被占用：${failed.join(" ")}`, 3200);
+      } else if (r && r.reason === "dup") {
+        if (window.atlasTip) window.atlasTip("开关 / 放大 / 缩小 不能设成同一个键", 3000);
+      } else {
+        if (window.atlasTip) window.atlasTip(`「${acc}」注册失败（被占用或与 F2~F6 冲突），已回退`, 3200);
+      }
+    }, true);
+
+    if (reset) {
+      reset.onclick = async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const r = await A.setMiniKeys(MINI_DEFAULTS);
+        paint(r && r.keys);
+        if (window.atlasTip) window.atlasTip("小地图热键已恢复默认", 1800);
+      };
+    }
+  }
+
   function injectPanel() {
     const host = document.getElementById("pane-locate");
     if (!host || $("locate-panel")) return;
@@ -211,8 +297,18 @@
         <button id="loc-top" class="chip">置顶</button>
         <button id="loc-rescan" class="chip">重扫</button>
         <button id="loc-pick" class="chip">换目录</button>
+      </div>
+      <div class="mk-keys" id="mk-keys">
+        <span>小地图</span>
+        <button class="keycap" data-k="toggle" title="点一下，再按下想用的键">—</button>
+        <span>放大</span>
+        <button class="keycap" data-k="up" title="点一下，再按下想用的键">—</button>
+        <span>缩小</span>
+        <button class="keycap" data-k="down" title="点一下，再按下想用的键">—</button>
+        <button class="chip mk-reset" id="mk-reset">默认</button>
       </div>`;
     host.appendChild(sec);
+    bindMiniKeys();
 
     $("loc-follow").onclick = (e) => {
       follow = !follow;
@@ -265,6 +361,39 @@
   };
 
   window.atlas.onPosition(handlePosition);
+
+  /* 小地图浮窗的标点快照：app.js 每次重绘后把「实际画出来的点」交过来，
+   * 主进程转发给小窗，图层勾选/任务过滤天生一致（不用在小窗里重写一套图层逻辑）。 */
+  window.atlasSyncMini = (payload) => {
+    try { if (window.atlas && window.atlas.sendMiniSync) window.atlas.sendMiniSync(payload); } catch (e) {}
+  };
+
+  /* ---------- 小地图浮窗（画中画） ----------
+   * 顶栏 ▣ 按钮；热键 ` 也能开关，所以状态用轮询同步（1 秒一次，成本可忽略） */
+  (function bindMini() {
+    const btn = $("btn-mini");
+    if (!btn || !window.atlas.toggleMini) return;
+    btn.classList.remove("hidden");
+    btn.onclick = async () => {
+      const r = await window.atlas.toggleMini();
+      btn.classList.toggle("on", !!(r && r.on));
+      btn.title = r && r.on
+        ? `小地图已开（${r.size}px）· 点这里关闭 · 右键改热键`
+        : "小地图浮窗（画中画，` 键开关，右键改热键）";
+      if (window.atlasTip) window.atlasTip(r && r.on ? "小地图浮窗已开" : "小地图浮窗已关", 1600);
+    };
+    // 右键直接跳到「定位」页签里的热键设置
+    btn.oncontextmenu = (e) => {
+      e.preventDefault();
+      if (window.openDrawer) window.openDrawer("locate");
+    };
+    setInterval(async () => {
+      try {
+        const st = await window.atlas.getMiniState();
+        btn.classList.toggle("on", !!(st && st.on));
+      } catch (e) {}
+    }, 1500);
+  })();
 
   // 游戏日志里进图/切图时推来的当前地图名（比截图坐标可靠，坐标区间会重叠）
   if (window.atlas.onCurrentMap) {

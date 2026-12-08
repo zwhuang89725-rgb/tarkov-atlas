@@ -16,6 +16,23 @@ contextBridge.exposeInMainWorld("atlas", {
   copyText: (text) => ipcRenderer.invoke("copy-text", text),
   getGoon: (force) => ipcRenderer.invoke("goon", force),
 
+  // 小地图浮窗（画中画）
+  getMiniState: () => ipcRenderer.invoke("mini-state"),
+  toggleMini: () => ipcRenderer.invoke("mini-toggle"),
+  closeMini: () => ipcRenderer.invoke("mini-close"),
+  resizeMini: (d) => ipcRenderer.invoke("mini-resize", d),
+  onMiniInit: (cb) => ipcRenderer.on("mini-init", (_e, p) => cb(p)),
+  getMiniKeys: () => ipcRenderer.invoke("mini-keys-get"),
+  setMiniKeys: (patch) => ipcRenderer.invoke("mini-keys", patch),
+  // 左下角拖拽缩放（与 = / - 热键共用 miniSize）
+  miniResizeStart: () => ipcRenderer.invoke("mini-resize-start"),
+  miniResizeMove: (dx, dy) => ipcRenderer.send("mini-resize-move", dx, dy),
+  miniResizeEnd: () => ipcRenderer.send("mini-resize-end"),
+  // 标点同步：主窗 → 主进程 → 小窗
+  sendMiniSync: (payload) => ipcRenderer.send("mini-sync", payload),
+  getMiniSync: () => ipcRenderer.invoke("mini-sync-get"),
+  onMiniSync: (cb) => ipcRenderer.on("mini-sync", (_e, p) => cb(p)),
+
   // 任务进度（读游戏日志）
   onTaskEvents: (cb) => ipcRenderer.on("task-events", (_e, p) => cb(p)),
   onCurrentMap: (cb) => ipcRenderer.on("current-map", (_e, p) => cb(p)),

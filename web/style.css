@@ -271,6 +271,18 @@ a{color:var(--gold);text-decoration:none}
 .loc-btns{display:flex;gap:5px;flex-wrap:wrap}
 .pane .loc-btns .chip{font-size:11px}
 
+/* ---- 小地图热键（自定义） ---- */
+.mk-keys{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:6px;font-size:11px;color:var(--dim)}
+.mk-keys .keycap{
+  min-width:34px;padding:3px 7px;border-radius:6px;cursor:pointer;
+  background:rgba(255,255,255,.06);border:1px solid var(--glass-line);color:var(--txt);
+  font:11px/1.4 "Cascadia Mono","Consolas",monospace;text-align:center;
+}
+.mk-keys .keycap:hover{border-color:rgba(200,170,100,.55);color:var(--gold)}
+.mk-keys .keycap.cap{border-color:var(--gold);color:#f0dcb0;background:rgba(200,170,100,.16);animation:mkBlink 1s infinite}
+@keyframes mkBlink{0%,100%{opacity:1}50%{opacity:.55}}
+.mk-keys .mk-reset{margin-left:auto;font-size:10px;padding:2px 8px}
+
 /* ---------- 滚动条 ---------- */
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-thumb{background:#2a333b;border-radius:4px}

@@ -382,6 +382,10 @@ function updateCounts() {
       .reduce((a, [, v]) => a + v, 0);
     el.textContent = total ? "可见 " + total : "全部隐藏";
   }
+  // 小地图浮窗（画中画）：把「真正画出来的点」整份推给它，图层勾选/任务过滤天然一致
+  if (window.atlasSyncMini) {
+    try { window.atlasSyncMini({ norm: S.current ? S.current.norm : null, pins: S.pinDump || [] }); } catch (e) {}
+  }
 }
 
 /* ---------------- 地图 ---------------- */
@@ -632,6 +636,7 @@ async function drawAll() {
   S.markerLayer.clearLayers();
   S.zoneLayer.clearLayers();
   S.counts = {};
+  S.pinDump = [];          // 这一轮实际画出来的点（推给小地图浮窗用）
 
   const mk = await fetch("./data/markers/" + S.current.norm + ".json")
     .then((r) => r.json()).catch(() => null);
@@ -641,6 +646,8 @@ async function drawAll() {
     const m = L.marker(ll(x, z), { icon: ICON(iconFile, size), keyboard: false });
     if (label) m.bindTooltip(label);
     m.addTo(S.markerLayer);
+    // 记一笔给小地图浮窗（k=m 普通图标点）
+    (S.pinDump = S.pinDump || []).push({ k: "m", x, z, f: iconFile, s: size, l: label || "" });
     return m;
   };
 
@@ -958,6 +965,8 @@ function updatePinScopeUI() {
 function drawTaskPins() {
   if (!S.zoneLayer) return;
   S.zoneLayer.clearLayers();
+  // 任务点单独重画时，先把上一轮的任务点从推送快照里剔掉（普通图层点保持不动）
+  S.pinDump = (S.pinDump || []).filter((p) => p.k !== "t");
   if (!S.layers.taskPins) { S.counts.taskPins = 0; updateCounts(); return; }
   let n = 0;
   pinTasks().forEach((t) => {
@@ -994,6 +1003,9 @@ function drawTaskPins() {
         + (guide ? `<br><span style="opacity:.75">攻略刷新点${z.obj ? "：" + esc(z.obj) : ""}</span>` : ""));
       m.on("click", () => { openDetail(t.id); focusTask(t.id); });
       m.addTo(S.zoneLayer);
+      (S.pinDump = S.pinDump || []).push({
+        k: "t", x: z.x, z: z.z, c: color, d: done ? 1 : 0, g: guide ? 1 : 0, l: t.n,
+      });
       n++;
     });
   });
