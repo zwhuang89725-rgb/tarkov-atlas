@@ -46,7 +46,26 @@
   <button class="icon-btn" id="btn-gamma" title="屏幕亮度 / Gamma">☀</button>
   <button class="icon-btn" id="btn-tasks" title="任务面板">☰</button>
   <button class="icon-btn" id="btn-fit" title="回到全图">⤢</button>
+  <button class="icon-btn hidden" id="btn-update" title="检查更新">↻<i class="dot"></i></button>
 </header>
+
+<!-- 发现新版本：先看更新内容，再决定要不要更新（不会一点就装） -->
+<div id="update-pop" class="pop glass hidden">
+  <div class="pop-h"><span>软件更新</span><span class="muted" id="upd-ver"></span></div>
+  <div class="upd-title" id="upd-title">发现新版本</div>
+  <div class="upd-notes" id="upd-notes"></div>
+  <div class="upd-progress hidden" id="upd-progress">
+    <div class="upd-bar"><i id="upd-fill"></i></div>
+    <div class="upd-stat" id="upd-stat"></div>
+  </div>
+  <div class="upd-err hidden" id="upd-err"></div>
+  <div class="g-acts upd-acts">
+    <button id="upd-go" class="chip prim">确定更新</button>
+    <button id="upd-cancel" class="chip">取消更新</button>
+    <button id="upd-page" class="chip hidden">打开下载页</button>
+  </div>
+  <div class="gamma-hint">更新会先下载安装包（约 110MB），校验通过后关闭软件、替换文件并自动重启。任务进度与配置存在 %APPDATA%\\tarkov-atlas，不会丢。</div>
+</div>
 
 <!-- 视觉增强面板（对应妙妙工具箱的「小蝴蝶」Gamma） -->
 <div id="gamma-pop" class="pop glass hidden">

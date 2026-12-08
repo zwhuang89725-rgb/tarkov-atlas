@@ -173,6 +173,8 @@ async function boot() {
 
   document.body.dataset.view = "map";
   openMap(S.maps.find((m) => m.key === "customs") || S.maps[0]);
+
+  initUpdate();   // 桌面版才显示更新入口（网页版没有自动更新）
 }
 
 function tip(msg, ms = 2400) {
@@ -2206,7 +2208,170 @@ window.atlasResetTasks = () => {
   window.dispatchEvent(new Event("atlas-tasks-reset"));
   return true;
 };
+/* ---------------- 自动更新 ----------------
+ * 交互（主公定的）：右上角 ↻，有新版本时图标右上角亮绿点；
+ * 点一下**不更新**，只弹窗看这次更新了什么，再点「确定更新」才动手。
+ */
+const UPD_KEY = "atlas_update_v1";
+const UPD_TTL = 6 * 3600 * 1000;
+let updInfo = null;
+
+function updCached() {
+  try { return JSON.parse(localStorage.getItem(UPD_KEY) || "null"); } catch (e) { return null; }
+}
+
+function updDot(info) {
+  const btn = document.getElementById("btn-update");
+  const dot = btn && btn.querySelector(".dot");
+  if (!dot) return;
+  const has = !!(info && info.ok && info.hasUpdate);
+  dot.classList.toggle("on", has);
+  btn.title = has ? "有新版本 v" + info.latest + "（点击查看）" : "检查更新";
+}
+
+function updSize(n) {
+  if (!n) return "?";
+  return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB";
+}
+
+// 极简 markdown：## 标题 / - 列表 / **粗体** / `代码`，其余原样（先转义，避免 release 说明里的尖括号被当标签）
+function updMd(src) {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(src || "").split(/\r?\n/).map((raw) => {
+    let t = esc(raw).trim();
+    if (!t) return "";
+    if (/^#{2,4}\s+/.test(t)) return "<h4>" + t.replace(/^#{2,4}\s+/, "") + "</h4>";
+    const isLi = /^[-*]\s+/.test(t);
+    if (isLi) t = t.replace(/^[-*]\s+/, "");
+    t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+    return isLi ? '<span class="li">· ' + t + "</span>" : t;
+  }).join("\n");
+}
+
+function updOpenPanel(info) {
+  updInfo = info;
+  const $ = (id) => document.getElementById(id);
+  $("upd-ver").textContent = "v" + (info.current || "?") + " → v" + (info.latest || "?");
+  $("upd-title").textContent = "发现新版本 v" + (info.latest || "");
+  $("upd-notes").innerHTML = updMd(info.notes) || "<i>这个版本没写更新说明</i>";
+  $("upd-go").classList.remove("hidden");
+  $("upd-cancel").classList.remove("hidden");
+  $("upd-go").disabled = false;
+  $("upd-cancel").disabled = false;
+  $("upd-page").classList.add("hidden");
+  $("upd-progress").classList.add("hidden");
+  $("upd-err").classList.add("hidden");
+  $("upd-fill").style.width = "0%";
+  $("upd-stat").textContent = "";
+  $("update-pop").classList.remove("hidden");
+}
+
+function updProgress(p) {
+  const $ = (id) => document.getElementById(id);
+  $("upd-progress").classList.remove("hidden");
+  if (p.phase === "download") {
+    const pct = p.total ? Math.min(100, Math.round((p.got / p.total) * 100)) : 0;
+    $("upd-fill").style.width = pct + "%";
+    $("upd-stat").textContent = "正在下载 " + updSize(p.got) + " / " + updSize(p.total) + "（" + pct + "%）";
+  } else if (p.phase === "extract") {
+    $("upd-fill").style.width = "100%";
+    $("upd-stat").textContent = "正在解压安装包…";
+  } else if (p.phase === "apply") {
+    $("upd-fill").style.width = "100%";
+    $("upd-stat").textContent = "校验通过，正在替换文件并重启…";
+    document.getElementById("upd-go").classList.add("hidden");
+    document.getElementById("upd-cancel").classList.add("hidden");
+  }
+}
+
+async function updCheck(force) {
+  if (!(window.atlas && window.atlas.checkUpdate)) return null;
+  const c = updCached();
+  if (!force && c && Date.now() - c.ts < UPD_TTL) { updDot(c.info); return c.info; }
+  try {
+    const info = await window.atlas.checkUpdate();
+    try { localStorage.setItem(UPD_KEY, JSON.stringify({ ts: Date.now(), info })); } catch (e) {}
+    updDot(info);
+    return info || null;
+  } catch (e) { return null; }
+}
+
+async function updOnClick() {
+  const pop = document.getElementById("update-pop");
+  if (pop && !pop.classList.contains("hidden")) { pop.classList.add("hidden"); return; }
+  let info = (updCached() || {}).info;
+  if (!info) info = await updCheck(true);
+  if (!info || !info.ok) { tip("检查更新失败，可能是网络不通；可以直接去发布页下载", 4200); return; }
+  if (!info.hasUpdate) { tip("已是最新版本 v" + info.current, 3000); return; }
+  if (!info.asset) { tip("新版本没有可用的安装包，请到发布页手动下载", 4200); return; }
+  updOpenPanel(info);
+}
+
+async function updInstall() {
+  if (!updInfo || !(window.atlas && window.atlas.installUpdate)) return;
+  const $ = (id) => document.getElementById(id);
+  $("upd-go").disabled = true;
+  $("upd-cancel").disabled = true;
+  $("upd-err").classList.add("hidden");
+  $("upd-progress").classList.remove("hidden");
+  $("upd-stat").textContent = "准备下载…";
+  const r = await window.atlas.installUpdate({
+    asset: updInfo.asset, sha256: updInfo.sha256, latest: updInfo.latest,
+  });
+  if (!r || !r.ok) {
+    $("upd-go").disabled = false;
+    $("upd-cancel").disabled = false;
+    $("upd-err").textContent = "更新失败：" + ((r && r.error) || "未知错误");
+    $("upd-err").classList.remove("hidden");
+    $("upd-page").classList.remove("hidden");
+  }
+}
+
+function initUpdate() {
+  const btn = document.getElementById("btn-update");
+  if (!btn) return;
+  if (!(window.atlas && window.atlas.checkUpdate)) return;   // 网页版没有更新入口
+  btn.classList.remove("hidden");
+  btn.addEventListener("click", (e) => { e.stopPropagation(); updOnClick(); });
+  document.getElementById("upd-cancel").addEventListener("click", () =>
+    document.getElementById("update-pop").classList.add("hidden"));
+  document.getElementById("upd-go").addEventListener("click", updInstall);
+  document.getElementById("upd-page").addEventListener("click", () => {
+    const u = (updInfo && updInfo.htmlUrl) ||
+      "https://github.com/zwhuang89725-rgb/tarkov-atlas/releases/latest";
+    if (window.atlas.openUpdatePage) window.atlas.openUpdatePage(u);
+    else window.open(u, "_blank");
+  });
+  if (window.atlas.onUpdateProgress) window.atlas.onUpdateProgress(updProgress);
+  document.addEventListener("click", (e) => {
+    const pop = document.getElementById("update-pop");
+    if (!pop || pop.classList.contains("hidden")) return;
+    if (pop.contains(e.target) || e.target.closest("#btn-update")) return;
+    pop.classList.add("hidden");
+  });
+  setTimeout(() => updCheck(false), 3000);   // 别跟首屏抢网络
+  setInterval(() => updCheck(false), UPD_TTL);
+}
+
 window.atlasTip = tip;
+// 自检入口：远程用 --eval 调这些断言更新流程，不用手点
+// demo() 用假数据把「有新版本」的界面画出来，只做预览，不会下载任何东西
+window.atlasUpdate = {
+  check: (f) => updCheck(f),
+  panel: (i) => updOpenPanel(i),
+  dot: (i) => updDot(i),
+  demo: () => {
+    updDot({ ok: true, hasUpdate: true, latest: "1.5.0" });
+    updOpenPanel({
+      ok: true, current: "1.4.0", latest: "1.5.0", hasUpdate: true,
+      htmlUrl: "https://github.com/zwhuang89725-rgb/tarkov-atlas/releases/latest",
+      asset: { name: "TarkovAtlas-1.5.0-win32-x64.zip", size: 115694111, url: "https://github.com/a/b.zip" },
+      sha256: "f2f1",
+      notes: "## 新增\n- **物品用途页**：搜一件东西，看它是哪个设施的材料、又被哪些任务要\n- **愿望单**：战局内右下角常驻对照，按「这一行」计数\n\n## 修正\n- 撤离点全面对账，删掉 12 条已移除的老点位\n- 补齐灯塔 `通往军事基地的载具撤离点`（第七个黑车点）",
+    });
+    return "demo";
+  },
+};
 window.openDrawer = openDrawer;
 window.setView = setView;
 window.renderHideout = renderHideout;

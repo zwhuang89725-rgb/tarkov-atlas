@@ -7,6 +7,7 @@ const os = require("os");
 const { execFile } = require("child_process");
 const { TASK_STATUS, parseTaskEvents, parseMapName } = require("./logparser");
 const { fetchGoon } = require("./goon");
+const updater = require("./updater");
 
 // 说明：曾为排查任务页"透明叠层"问题关过硬件加速，后来定位到真因是 CSS 类名冲突
 // （表格行 class="live" 命中了地图浮层的 .live{position:absolute}），已恢复硬件加速。
@@ -935,4 +936,70 @@ ipcMain.handle("rescan-logs", () => {
   fileSize.clear();      // 强制重读所有会话文件
   startLogWatch(logDir);
   return logEnv();
+});
+
+/* ---------- 自动更新 ----------
+ * 这里只做「查版本 / 下载 / 校验 / 解压 / 写脚本」，真正替换文件交给退出后运行的批处理：
+ * Windows 不允许覆盖正在运行的 exe，必须先退出再替换（updater.writeApplyScript）。
+ */
+ipcMain.handle("update-check", async () => {
+  const current = app.getVersion();
+  try {
+    const info = await updater.checkLatest(current);
+    log("update check", "latest", info.latest, "current", current, "hasUpdate", info.hasUpdate);
+    return Object.assign({ packaged: app.isPackaged, appDir: path.dirname(app.getPath("exe")) }, info);
+  } catch (e) {
+    log("update check fail", (e && e.message) || e);
+    return { ok: false, current, packaged: app.isPackaged, error: String((e && e.message) || e) };
+  }
+});
+
+ipcMain.handle("update-install", async (_e, info) => {
+  const appDir = path.dirname(app.getPath("exe"));
+  const tmp = path.join(os.tmpdir(), "TarkovAtlas-update");
+  try {
+    if (!app.isPackaged) throw new Error("开发模式下不自动更新");
+    if (!info || !info.asset || !/\.zip$/i.test(String(info.asset.name || ""))) {
+      throw new Error("没有可用的安装包，请到发布页手动下载");
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    const zip = path.join(tmp, String(info.asset.name));
+
+    send("update-progress", { phase: "download", got: 0, total: info.asset.size || 0 });
+    await updater.download(info.asset.url, zip, (p) =>
+      send("update-progress", { phase: "download", got: p.got, total: p.total }));
+
+    if (info.sha256) {
+      const h = updater.sha256File(zip);
+      if (h !== String(info.sha256).toLowerCase()) {
+        throw new Error("安装包校验失败（SHA256 不一致），已中止");
+      }
+      log("update sha256 ok", h.slice(0, 12));
+    }
+
+    send("update-progress", { phase: "extract" });
+    const stage = path.join(tmp, "stage");
+    const how = await updater.extractZip(zip, stage);
+    const root = updater.findAppRoot(stage);
+    if (!root) throw new Error("压缩包结构不认识，没找到 " + updater.EXE);
+    log("update extracted", "by", how, "root", root);
+
+    send("update-progress", { phase: "apply" });
+    const bat = updater.writeApplyScript({ stageRoot: root, appDir, tmpDir: tmp });
+    updater.launchApply(bat);
+    log("update apply", bat, "->", appDir);
+
+    setTimeout(() => { app.quit(); setTimeout(() => app.exit(0), 3000); }, 400);
+    return { ok: true, restarting: true };
+  } catch (e) {
+    log("update install fail", (e && e.message) || e);
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
+ipcMain.handle("update-open-page", (_e, url) => {
+  const u = String(url || "");
+  if (!/^https:\/\/github\.com\//i.test(u)) return Promise.resolve(false);
+  return openExternalSafe(u);
 });

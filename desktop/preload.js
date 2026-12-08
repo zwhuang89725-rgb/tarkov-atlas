@@ -31,4 +31,10 @@ contextBridge.exposeInMainWorld("atlas", {
   setGamma: (v) => ipcRenderer.invoke("gamma-set", v),
   setGammaHotkeys: (list) => ipcRenderer.invoke("gamma-hotkeys", list),
   onGammaApplied: (cb) => ipcRenderer.on("gamma-applied", (_e, p) => cb(p)),
+
+  // 自动更新：查 → 用户确认 → 下载/解压/替换并重启
+  checkUpdate: () => ipcRenderer.invoke("update-check"),
+  installUpdate: (info) => ipcRenderer.invoke("update-install", info),
+  openUpdatePage: (url) => ipcRenderer.invoke("update-open-page", url),
+  onUpdateProgress: (cb) => ipcRenderer.on("update-progress", (_e, p) => cb(p)),
 });

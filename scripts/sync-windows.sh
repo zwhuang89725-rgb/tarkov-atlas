@@ -18,9 +18,11 @@ echo "==> 2/3 同步渲染层到 $WIN"
 scp $SSH_OPTS -r "$ROOT/web/." "$WIN:$APPDIR/renderer/" >/dev/null
 
 echo "==> 3/3 同步主进程与说明"
-scp $SSH_OPTS "$ROOT/desktop/main.js" "$WIN:$APPDIR/main.js" >/dev/null
-scp $SSH_OPTS "$ROOT/desktop/preload.js" "$WIN:$APPDIR/preload.js" >/dev/null
-scp $SSH_OPTS "$ROOT/desktop/logparser.js" "$WIN:$APPDIR/logparser.js" >/dev/null
+# 按 desktop/*.js 枚举，别手写白名单：漏拷一个模块就是运行时 Cannot find module
+for f in "$ROOT"/desktop/*.js; do
+  scp $SSH_OPTS "$f" "$WIN:$APPDIR/$(basename "$f")" >/dev/null
+done
+scp $SSH_OPTS "$ROOT/desktop/package.json" "$WIN:$APPDIR/package.json" >/dev/null
 scp $SSH_OPTS "$ROOT/desktop/README.txt" "$WIN:$(dirname "$APPDIR")/README.txt" >/dev/null
 
 echo "完成。重启 Windows 上的 TarkovAtlas.exe 生效。"
