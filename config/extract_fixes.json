@@ -1,0 +1,79 @@
+{
+  "_note": "撤离点人工修正表。基准：eftarkov 地图页内联 marker（分类 PMC/SCAV/转移点）+ 官方 Fandom Wiki 撤离点表。remove 用 tarkov.dev 的 en（内部 id 或英文名）匹配；rename 同样按 en 覆盖显示名；add 是上游没有、需要手工补的点（坐标由 eftarkov 像素经仿射标定反解，RMS 见 docs/extract-audit-2026-12-07.md）。",
+  "_verified": "2026-12-07",
+  "remove": {
+    "customs": ["RUAF Roadblock", "RUAF Roadblock_scav", "Factory Shacks", "Warehouse 4", "Beyond Fuel Tank", "Old Road Gate"],
+    "factory": ["Gate 2"],
+    "shoreline": ["Rock Passage", "Alpinist", "Svetliy Dead End", "CCP Temporary", "Ruined House Fence"],
+    "interchange": ["Hole Exfill"],
+    "streets-of-tarkov": ["E6"],
+    "ground-zero": ["Exit_E10_coop", "UN Roadblock", "East Gate"]
+  },
+  "rename": {
+    "customs": {
+      "ex_customs_pmc_auto": "宿舍载具撤离点",
+      "ex_customs_scav_medgate": "医疗楼外大门",
+      "ex_customs_coop_boiler": "地下室锅炉房（合作撤离）",
+      "ex_customs_pmc_flare": "铁路通道（信号弹）",
+      "ex_customs_pmc_rail_milbase": "通往储备站的铁路",
+      "ex_customs_scav_rail_milbase": "通往储备站的铁路"
+    },
+    "woods": {
+      "Old Station": "旧火车站"
+    },
+    "lighthouse": {
+      "Nothern_Checkpoint": "北部检查站"
+    },
+    "shoreline": {
+      "shoreline_secret_heartbeat": "山边地堡",
+      "Smugglers_Trail_coop": "走私者之路（合作撤离点）"
+    },
+    "interchange": {
+      "ex_interchange_coop_basement": "Scav 营地（合作撤离点）",
+      "ex_interchange_pmc_sniper": "河畔之路（信号弹）"
+    },
+    "streets-of-tarkov": {
+      "scav_e8": "Klimov 商场撤离点",
+      "E9_sniper": "Klimov 大街（信号弹）",
+      "E7": "展览馆检查站",
+      "streets_secret_onyx": "走私者地下室入口",
+      "scav_e6": "墓穴入口"
+    },
+    "reserve": {
+      "Exit4": "检查站围墙",
+      "Exit3": "仓库密闭门"
+    },
+    "ground-zero": {
+      "Unity_free_exit": "Emercom 检查站",
+      "Sniper_exit": "Mira 大道（信号弹）"
+    },
+    "the-lab": {
+      "lab_Elevator_Med": "医疗电梯"
+    },
+    "the-labyrinth": {
+      "labir_exit": "向上通路"
+    }
+  },
+  "add": {
+    "lighthouse": [
+      {
+        "n": "通往军事基地的载具撤离点",
+        "en": "manual:lighthouse_military_vex",
+        "f": "pmc",
+        "x": -340.6,
+        "z": -783.6,
+        "note": "第七个载具撤离点（黑车）。上游 tarkov.dev 整个没有这一条，Wiki 与 eftarkov 都有。"
+      }
+    ],
+    "interchange": [
+      {
+        "n": "走私者隧道",
+        "en": "manual:interchange_smugglers_tunnel",
+        "f": "shared",
+        "x": -136.7,
+        "z": -178.2,
+        "note": "Wiki 写作 Smugglers' Tunnel（共用），上游缺失。"
+      }
+    ]
+  }
+}

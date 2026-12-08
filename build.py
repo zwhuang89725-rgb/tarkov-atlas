@@ -320,6 +320,14 @@ def main():
     if os.path.exists(season_path):
         season_all = json.load(open(season_path, encoding="utf-8")).get("points") or {}
 
+    # 撤离点人工修正：上游 tarkov.dev 混着已移除的老点位、也缺少数新点，
+    # 以 eftarkov 地图页内联 marker（PMC/SCAV/转移点 分类）+ 官方 Wiki 为准。
+    # 表在 config/extract_fixes.json，只记录差异条目，不动其余数据。
+    fixes_path = os.path.join(ROOT, "config", "extract_fixes.json")
+    extract_fixes = {}
+    if os.path.exists(fixes_path):
+        extract_fixes = json.load(open(fixes_path, encoding="utf-8"))
+
     out_maps, markers = [], {}
     for mid, m in maps.items():
         norm = m["normalizedName"]
@@ -345,6 +353,21 @@ def main():
                 "x": e["position"]["x"], "z": e["position"]["z"],
                 "o": [[p["x"], p["z"]] for p in (e.get("outline") or [])][:24],
             })
+        # 撤离点人工修正：删残留 → 改名 → 补缺失（ground-zero-21 这类变体图回退到主图规则）
+        base = norm.replace("-21", "")
+        def _fx(kind):
+            tbl = extract_fixes.get(kind) or {}
+            return tbl.get(norm) or tbl.get(base) or ([] if kind != "rename" else {})
+        drop = set(_fx("remove"))
+        ren = _fx("rename")
+        if drop or ren or _fx("add"):
+            exts = [e for e in exts if e.get("en") not in drop]
+            for e in exts:
+                if e.get("en") in ren:
+                    e["n"] = ren[e["en"]]
+            for a in (_fx("add") or []):
+                exts.append({"n": a["n"], "en": a.get("en") or ("manual:" + a["n"]),
+                             "f": a.get("f") or "pmc", "x": a["x"], "z": a["z"], "o": []})
         # BOSS 点位：bosses[].spawnLocations[].positions 本身带 mob，比 spawn 的
         # boss/bot 粗分类准得多（每个点都知道是哪个 BOSS 刷的）
         boss_pts = []
@@ -586,7 +609,8 @@ def main():
                            or tasks_zh.get(o.get("id", "") + " description") or "")[:200],
                      "c": o.get("count"),
                      # 目标涉及的物品（tarkov.dev 的 objectives[].items 是物品 id 数组）
-                     "it": [{"n": item_cn(x), "i": item_icon(x)} for x in (o.get("items") or [])][:6],
+                     # id 必须一起输出：物品用途反查要按 id 关联藏身处材料，只靠名字会对不上
+                     "it": [{"id": x, "n": item_cn(x), "i": item_icon(x)} for x in (o.get("items") or [])][:6],
                      "opt": bool(o.get("optional"))}
                     for o in (t.get("objectives") or [])],
             "z": zones,
@@ -758,6 +782,54 @@ def main():
     dump("tasks.json", out_tasks)
     dump("traders.json", traders)
     dump("hideout.json", hideout_out)
+
+    # ---- 物品用途反查：itemId -> {n, i, hideout[], tasks[]} ----
+    # 「这件东西有啥用」是纯数据问题，不需要任何截图识别：
+    #   hideout：哪个设施的哪一级要几个、是否必须战局内找到
+    #   tasks：  哪个任务的哪个目标要它、要几个
+    uses = {}
+    def _use(iid, name, icon):
+        u = uses.get(iid)
+        if not u:
+            u = uses[iid] = {"n": name, "i": icon, "hideout": [], "tasks": []}
+        return u
+    for st in hideout_out:
+        for lv in st["lv"]:
+            for it in lv["items"]:
+                iid = it.get("id")
+                if not iid:
+                    continue
+                u = _use(iid, it.get("n") or "", it.get("i"))
+                u["hideout"].append({"id": st["id"], "s": st["n"], "l": lv["l"],
+                                     "c": it.get("c", 1), "fir": bool(it.get("fir"))})
+    for t in out_tasks:
+        # 同一任务的同一物品常同时出现在「找到 X 个」和「上交 X 个」两个目标里，
+        # 那是同一批东西的两个阶段，相加会翻倍（实测「本事不是喝出来的」金项链 10+10=20）。
+        # 规则：giveItem（上交）优先；同类型取最大值；findItem 在已有 giveItem 时忽略。
+        per_task = {}
+        for o in t["obj"]:
+            is_give = o.get("t") == "giveItem"
+            c = o.get("c") or 0
+            for it in (o.get("it") or []):
+                iid = it.get("id")
+                if not iid:
+                    continue
+                cur = per_task.get(iid)
+                if cur is None:
+                    per_task[iid] = [c, is_give, it]
+                elif is_give and not cur[1]:
+                    cur[0], cur[1] = c, True
+                elif is_give == cur[1]:
+                    cur[0] = max(cur[0], c)
+        for iid, (c, _, it) in per_task.items():
+            u = _use(iid, it.get("n") or "", it.get("i"))
+            # id 是给前端排除「已完成任务」用的，不能只存任务名
+            u["tasks"].append({"id": t["id"], "t": t["n"], "tr": t.get("tr"), "c": c})
+    # 只留真有用途的（藏身处或任务至少一边命中），去掉纯装饰条目
+    uses = {k: v for k, v in uses.items() if v["hideout"] or v["tasks"]}
+    both = sum(1 for v in uses.values() if v["hideout"] and v["tasks"])
+    print(f"   物品用途 {len(uses)} 种（藏身处+任务都用 {both} 种）")
+    dump("item_uses.json", uses)
 
     # 中文地名层：撤离点名自动生成（坐标权威）+ config/landmarks.json 的人工地名（r=1，优先）
     manual_path = os.path.join(ROOT, "config", "landmarks.json")

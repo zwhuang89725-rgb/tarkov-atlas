@@ -372,6 +372,10 @@ body[data-view="hideout"] #map{display:none !important}
 .hz-step button.ck{color:#8fd08f;border-color:rgba(95,191,106,.3)}
 .hz-step button.ck:hover{color:#b8f0b8;border-color:rgba(95,191,106,.6);background:rgba(95,191,106,.14)}
 .hz-step button.ck.on{background:rgba(95,191,106,.28);color:#e6ffe6;border-color:rgba(95,191,106,.7)}
+/* 愿望单星标（藏身处材料行）—— 类名别用 .wish，那是地图右下浮层的（position:absolute 会把它钉到屏幕角上） */
+.hz-step button.hz-wish{color:rgba(255,255,255,.32)}
+.hz-step button.hz-wish:hover{color:var(--gold);border-color:rgba(200,170,100,.5)}
+.hz-step button.hz-wish.on{background:rgba(200,170,100,.2);color:var(--gold);border-color:rgba(200,170,100,.55)}
 .nopts{color:#8a94a0;font-style:normal;opacity:.85}
 .hz-deps{margin-top:7px;display:flex;flex-wrap:wrap;gap:8px;font-size:10.5px;color:var(--dim-2)}
 .hz-deps .bad{color:#e0574f}
@@ -641,3 +645,94 @@ body[data-view="tasks"] #map{display:none !important}
 /* 三狗上报里的地图名：点了直接跳到那张地图 */
 .goon-map-link{color:var(--cyan);text-decoration:none;cursor:pointer;border-bottom:1px dashed rgba(78,201,224,.45)}
 .goon-map-link:hover{color:#8fe3f5;border-bottom-color:#8fe3f5}
+
+/* ---------- 物品用途（独立页面） ---------- */
+.iu-view{position:fixed;inset:0;z-index:650;background:#0a0c0e;
+  display:flex;flex-direction:column;padding:76px 18px 0;overflow:hidden}
+.iu-head{flex:0 0 auto;display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:10px}
+.iu-head h2{margin:0;font-size:17px;color:var(--gold);letter-spacing:.5px}
+.iu-head p{margin:4px 0 0;font-size:11.5px;color:var(--dim-2)}
+.iu-toolbar{flex:0 0 auto;display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.iu-toolbar input{flex:0 1 440px;background:rgba(255,255,255,.06);border:1px solid var(--line);
+  border-radius:8px;color:var(--txt);font-size:13px;padding:7px 10px}
+.iu-toolbar input:focus{outline:none;border-color:var(--gold)}
+.iu-stat{font-size:11.5px;color:var(--dim-2)}
+.iu-chips{display:flex;gap:6px;flex-wrap:wrap}
+.iu-chips button{background:rgba(255,255,255,.05);border:1px solid var(--line);
+  border-radius:14px;color:var(--dim);font-size:11.5px;padding:4px 11px;cursor:pointer;transition:.14s}
+.iu-chips button:hover{color:var(--txt);border-color:rgba(255,255,255,.22)}
+.iu-chips button.on{background:rgba(200,170,100,.16);border-color:var(--gold);color:var(--gold)}
+.iu-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;
+  max-width:1180px;padding-bottom:24px}
+.iu-card{background:rgba(19,25,30,.9);border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.iu-card.both{border-color:rgba(200,170,100,.35)}
+.iu-h{display:flex;align-items:center;gap:8px}
+.iu-h img{width:34px;height:34px;object-fit:contain;border-radius:5px;background:rgba(255,255,255,.05)}
+.iu-h b{font-size:13px;color:var(--txt)}
+.iu-h .iu-cnt{margin-left:auto;font-size:11px;color:var(--dim-2)}
+.iu-total{font-size:11.5px;color:#f0e2bd;background:rgba(200,170,100,.16);
+  border:1px solid rgba(200,170,100,.4);border-radius:5px;padding:1px 7px;white-space:nowrap}
+.iu-total.clear{color:#9fd6a3;background:rgba(95,191,106,.14);border-color:rgba(95,191,106,.42)}
+/* 已完成的条目：灰掉 + 删除线，一眼能看出哪些不用再操心 */
+.iu-tag.done{opacity:.38;text-decoration:line-through}
+.iu-card.all-done{opacity:.62}
+
+/* ---------- 愿望单（地图页右下，战局内对照用） ---------- */
+.wish{position:absolute;right:16px;bottom:16px;width:254px;z-index:600;padding:9px 10px 10px}
+.wish-h{display:flex;align-items:center;gap:6px;font-size:10.5px;letter-spacing:1.2px;
+  color:var(--dim-2);margin-bottom:7px}
+.wish-h .muted{margin-left:auto}
+.wish.folded #wish-list{display:none !important}
+.wish.folded{width:auto;min-width:140px}
+.wish-list{display:flex;flex-direction:column;gap:4px;max-height:min(40vh,320px);overflow:auto;padding-right:2px}
+.wish-item{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:7px;
+  background:rgba(255,255,255,.035)}
+.wish-item img{width:24px;height:24px;object-fit:contain;border-radius:4px;background:rgba(255,255,255,.05)}
+.wish-item .wn{font-size:11.5px;color:var(--txt);flex:1;min-width:0;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.wish-item .wn:hover{color:var(--gold)}
+.wish-item .wst{color:var(--dim-2);font-size:10px}
+.wish-item .wq{font-size:10.5px;color:#f0e2bd;white-space:nowrap}
+.wish-item .wq.clear{color:#9fd6a3}
+.wish-item .wdel{background:none;border:0;color:var(--dim-2);cursor:pointer;font-size:13px;
+  padding:0 2px;line-height:1}
+.wish-item .wdel:hover{color:#d9534f}
+.wish-empty{font-size:11px;color:var(--dim-2);text-align:center;padding:8px 0}
+/* 物品页的星标按钮 */
+.iu-wish{background:none;border:0;color:rgba(255,255,255,.28);cursor:pointer;font-size:15px;
+  padding:0 3px;line-height:1;transition:.14s}
+.iu-wish:hover{color:var(--gold)}
+.iu-wish.on{color:var(--gold)}
+/* 非地图视图隐藏愿望单 */
+body[data-view="tasks"] #wish-card,
+body[data-view="hideout"] #wish-card,
+body[data-view="goon"] #wish-card,
+body[data-view="items"] #wish-card{display:none !important}
+/* 抽屉拉开时让位（抽屉 z-index 1000 会盖住，但内容会被压扁，干脆收起） */
+body.drawer-open #wish-card{display:none !important}
+.iu-row{display:flex;gap:8px;align-items:flex-start;font-size:11.5px}
+.iu-k{flex:0 0 48px;color:var(--dim-2);letter-spacing:.5px;padding-top:2px}
+.iu-tags{display:flex;flex-wrap:wrap;gap:5px}
+.iu-tag{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);
+  border-radius:5px;padding:2px 7px;color:var(--dim);white-space:nowrap}
+.iu-tag b{color:var(--txt);font-weight:500}
+.iu-tag .fir{color:#d9a441;font-style:normal;font-size:10px;margin-left:3px}
+.iu-empty{color:var(--dim-2);text-align:center;padding:40px 0;font-size:12px}
+/* 物品页是纯查询页，把地图相关浮层全收掉（尤其楼层条，否则「地面」会和「物品」双高亮） */
+body[data-view="items"] .mapsel,
+body[data-view="items"] #floor-bar,
+body[data-view="items"] #live-card,
+body[data-view="items"] #layer-card,
+body[data-view="items"] #detail,
+body[data-view="items"] .leaflet-control-zoom{display:none !important}
+body[data-view="items"] #map{display:none !important}
+/* 三狗追踪页同理：楼层条会与页签名双高亮，地图下拉在这里也用不上 */
+body[data-view="goon"] .mapsel,
+body[data-view="goon"] #floor-bar,
+body[data-view="goon"] #map-pop,
+body[data-view="goon"] #live-card,
+body[data-view="goon"] #layer-card,
+body[data-view="goon"] #detail,
+body[data-view="goon"] .leaflet-control-zoom{display:none !important}
+body[data-view="goon"] #map{display:none !important}

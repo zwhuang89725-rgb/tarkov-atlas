@@ -31,6 +31,7 @@
     <button data-view="tasks">任务</button>
     <button data-view="hideout">藏身处</button>
     <button data-view="goon">三狗追踪</button>
+    <button data-view="items">物品</button>
   </div>
 
   <div id="floor-bar" class="floor-bar hidden"></div>
@@ -91,6 +92,16 @@
     <button class="fold" id="layer-fold" title="折叠">−</button>
   </div>
   <div id="layer-panel" class="layer-panel"></div>
+</section>
+
+<!-- ============ 右下：愿望单（战局内对照用，物品页点★加入） ============ -->
+<section class="wish glass hidden" id="wish-card">
+  <div class="wish-h">
+    <span>愿望单</span>
+    <span class="muted" id="wish-count"></span>
+    <button class="fold" id="wish-fold" title="折叠">−</button>
+  </div>
+  <div id="wish-list" class="wish-list"></div>
 </section>
 
 <!-- ============ 右侧抽屉：任务 / 定位 / 进度 ============ -->
@@ -173,6 +184,27 @@
     <button id="goon-refresh" class="chip">刷新</button>
   </div>
   <div id="goon-body" class="goon-page-body"></div>
+</section>
+
+<!-- 物品用途：搜一件东西，看它被哪个藏身处设施、哪些任务需要。纯数据查询，不做截图识别。 -->
+<section id="items-view" class="iu-view hidden">
+  <div class="iu-head">
+    <div>
+      <h2>物品用途</h2>
+      <p>搜一件东西，看它是哪个设施升级的材料、又被哪些任务要</p>
+    </div>
+  </div>
+  <div class="iu-toolbar">
+    <input id="items-q" type="search" placeholder="搜索物品名，例如：电源线 / 螺栓 / 6L31…" autocomplete="off">
+    <div class="iu-chips" id="items-chips">
+      <button data-f="all" class="on">全部</button>
+      <button data-f="both">两边都要</button>
+      <button data-f="hz">仅藏身处</button>
+      <button data-f="tk">仅任务</button>
+    </div>
+    <span id="items-stat" class="iu-stat"></span>
+  </div>
+  <div id="items-body" class="iu-body"></div>
 </section>
 
 <div id="detail" class="detail hidden"></div>

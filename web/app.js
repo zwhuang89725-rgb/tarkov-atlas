@@ -5,6 +5,7 @@
  */
 
 const STORE_KEY = "atlas_tarkov_progress_v1";
+const WISH_KEY = "atlas_wishlist_v1";              // 愿望单：物品 id 数组（战局内对照用）
 const ACTIVE_KEY = "atlas_tasksync_active_v1";    // 进行中任务（来自游戏日志的「开始」事件）
 const PIN_SCOPE_KEY = "atlas_pin_scope_v1";       // active=只画进行中，all=全画
 const HZ_KEY = "atlas_hideout_v1";                // 藏身处建造进度
@@ -24,6 +25,19 @@ const S = {
   hideout: [],                       // 藏身处设施（build.py 编译）
   landmarks: {},                     // 中文地名：{ 地图norm: [{n,x,z,r}] }
   hz: JSON.parse(localStorage.getItem(HZ_KEY) || "{}"),   // { stationId: {lv, got:{}} }
+  wish: (() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(WISH_KEY) || "[]");
+      const out = {};
+      // 旧数据（数组 / {id:"hz"|"all"}）一律迁移成「整件物品」级；行级条目键是 hz:<设施>:<等级-序号>
+      if (Array.isArray(raw)) raw.forEach((id) => { out["item:" + id] = { k: "item", itemId: id }; });
+      else Object.keys(raw || {}).forEach((k) => {
+        if (k.startsWith("item:") || k.startsWith("hz:")) out[k] = raw[k];
+        else out["item:" + k] = { k: "item", itemId: k };
+      });
+      return out;
+    } catch { return {}; }
+  })(),
   hzSort: "ready",
   tvOnlyMap: false,        // 任务页默认看全部任务，不跟地图筛选联动
   tvShowDone: false,       // 已完成分组默认收起
@@ -127,15 +141,17 @@ const CONTAINER_ICONS = {
 /* ---------------- 启动 ---------------- */
 async function boot() {
   let landmarks;
-  const [maps, tasks, traders, hideout, lm] = await Promise.all([
+  const [maps, tasks, traders, hideout, lm, itemUses] = await Promise.all([
     fetch("./data/maps.json").then((r) => r.json()),
     fetch("./data/tasks.json").then((r) => r.json()),
     fetch("./data/traders.json").then((r) => r.json()),
     fetch("./data/hideout.json").then((r) => r.json()).catch(() => []),
     fetch("./data/landmarks.json").then((r) => r.json()).catch(() => ({})),
+    fetch("./data/item_uses.json").then((r) => r.json()).catch(() => ({})),
   ]);
   landmarks = lm || {};
   S.maps = maps; S.tasks = tasks; S.traders = traders; S.hideout = hideout || []; S.landmarks = landmarks;
+  S.itemUses = itemUses || {};
   tasks.forEach((t) => S.taskById.set(t.id, t));
 
   renderMapList();
@@ -143,6 +159,8 @@ async function boot() {
   renderTraderFilter();
   updatePinScopeUI();
   bindUI();
+  bindWishEvents();
+  renderWishCard();
   syncFilterChips();
   renderLegend();
   updateProgress();
@@ -273,6 +291,7 @@ function openDrawer(tab) {
   if (!d) return;
   if (tab) setDrawerTab(tab);
   d.classList.add("open");
+  document.body.classList.add("drawer-open");
   const scrim = document.getElementById("scrim");
   if (scrim) scrim.classList.remove("hidden");
   const btn = document.getElementById("btn-tasks");
@@ -284,6 +303,7 @@ function closeDrawer() {
   const d = document.getElementById("drawer");
   if (!d) return;
   d.classList.remove("open");
+  document.body.classList.remove("drawer-open");
   const scrim = document.getElementById("scrim");
   if (scrim) scrim.classList.add("hidden");
   const btn = document.getElementById("btn-tasks");
@@ -1167,6 +1187,7 @@ function hzBump(stId, key, delta, needCount) {
   state.got[key] = v;
   hzSave();
   renderHideout();
+  renderWishCard();   // 备料 +/− 后，愿望单里这一行的「还差几个」要跟着变
 }
 
 // 一键备齐 / 取消：金钱这类数量几百上千的材料没法靠 ＋ 点到满
@@ -1189,6 +1210,7 @@ function hzUpgrade(stId) {
   renderHideout();
   updateProgress();
   tip(`${st.n} 升到 Lv.${state.lv}`);
+  renderWishCard();   // 藏身处升级后，愿望单里相关材料的「还需」要跟着降
 }
 
 function renderHideout() {
@@ -1221,6 +1243,9 @@ function renderHideout() {
 
     const items = need.items.map((it) => {
       const full = it.have >= it.c;
+      // 愿望单按「这一行」记：同一件螺栓在集水器是 ×5、在工作台是 ×10，各追各的
+      const wishKey = "hz:" + st.id + ":" + it.key;
+      const wished = S.wish && S.wish[wishKey];
       return `
       <div class="hz-item${full ? " ok" : ""}">
         ${it.i ? `<img class="ico" src="./${esc(it.i)}" alt="">` : '<span class="ico ph"></span>'}
@@ -1230,6 +1255,11 @@ function renderHideout() {
           <button data-act="minus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}" title="减 1">−</button>
           <button data-act="plus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}" title="加 1">＋</button>
           <button class="ck${full ? " on" : ""}" data-act="fill" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}" title="${full ? "取消备齐（清零）" : "一键备齐（直接记满）"}">✓</button>
+          <button class="hz-wish${wished ? " on" : ""}" data-act="wish"
+            data-wishkey="${wishKey}" data-id="${it.id || ""}" data-st="${st.id}" data-stname="${esc(st.n)}"
+            data-lv="${need.level.l}" data-ikey="${it.key}" data-nm="${esc(it.n)}"
+            data-ico="${esc(it.i || "")}" data-c="${it.c}"
+            title="${wished ? "移出愿望单" : "加入愿望单（只追这一行的 " + it.c + " 个）"}">${wished ? "★" : "☆"}</button>
         </span>
       </div>`;
     }).join("");
@@ -1259,6 +1289,25 @@ function renderHideout() {
     b.onclick = () => {
       const act = b.dataset.act, stId = b.dataset.st;
       if (act === "up") return hzUpgrade(stId);
+      if (act === "wish") {
+        // 就地切换星标，不重绘整页（否则滚动位置会跳回顶部）
+        const key = b.dataset.wishkey;
+        if (!key) return;
+        const on = !S.wish[key];
+        if (on) {
+          S.wish[key] = {
+            k: "hz", st: b.dataset.stname, stId: b.dataset.st, lv: +b.dataset.lv,
+            key: b.dataset.ikey, itemId: b.dataset.id || "", name: b.dataset.nm,
+            icon: b.dataset.ico || "", c: +b.dataset.c,
+          };
+        } else delete S.wish[key];
+        saveWish();
+        b.classList.toggle("on", on);
+        b.textContent = on ? "★" : "☆";
+        b.title = on ? "移出愿望单" : "加入愿望单（只追这一行的 " + b.dataset.c + " 个）";
+        renderWishCard();
+        return;
+      }
       const max = +b.dataset.max;
       if (act === "fill") return hzFill(stId, b.dataset.key, max);
       hzBump(stId, b.dataset.key, act === "plus" ? 1 : -1, max);
@@ -1280,9 +1329,11 @@ function setView(v) {
   const hz = document.getElementById("hideout-view");
   const tv = document.getElementById("tasks-view");
   const gv = document.getElementById("goon-view");
+  const iv = document.getElementById("items-view");
   if (hz) hz.classList.toggle("hidden", v !== "hideout");
   if (tv) tv.classList.toggle("hidden", v !== "tasks");
   if (gv) gv.classList.toggle("hidden", v !== "goon");
+  if (iv) iv.classList.toggle("hidden", v !== "items");
 
   // 非地图视图时，把 #map 整块从 DOM 里摘掉：
   // 只靠 CSS 隐藏（visibility/display）时 Leaflet 的合成层仍可能在上层留下旧画面重影，
@@ -1304,7 +1355,9 @@ function setView(v) {
   if (v === "hideout") renderHideout();
   else if (v === "tasks") { renderTraderBar(); renderTasksView(); }
   else if (v === "goon") renderGoonPage();
+  else if (v === "items") renderItemsView();
   else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
+  if (v === "map") renderWishCard();   // 回地图页时按最新进度刷一遍愿望单
   updateProgress();
   toggleMapPop(false);
 }
@@ -1384,6 +1437,7 @@ function toggleTask(id, on) {
   renderTaskList();
   if (S.view === "tasks") renderTasksView();
   if (!document.getElementById("detail").classList.contains("hidden")) openDetail(id);
+  renderWishCard();   // 愿望单里的「还需」跟着任务完成度走
 }
 
 /* 游戏日志批量回填：写一次 localStorage、只重绘一次；返回真正新勾上的 id */
@@ -1397,6 +1451,7 @@ function markDoneBatch(ids) {
   renderTaskList();
   renderLiveCard();
   if (S.view === "tasks") renderTasksView();
+  renderWishCard();
   return fresh;
 }
 
@@ -1409,6 +1464,7 @@ function unmarkDoneBatch(ids) {
   updateProgress();
   drawTaskPins();
   renderTaskList();
+  renderWishCard();
   return drop.length;
 }
 
@@ -1864,7 +1920,7 @@ function bindUI() {
     const b = card.querySelector(".fold");
     if (b) b.textContent = on ? "+" : "−";
   };
-  [["live", "live-card", "live-fold"], ["layer", "layer-card", "layer-fold"]].forEach(([key, cardId, btnId]) => {
+  [["live", "live-card", "live-fold"], ["layer", "layer-card", "layer-fold"], ["wish", "wish-card", "wish-fold"]].forEach(([key, cardId, btnId]) => {
     const card = document.getElementById(cardId);
     const btn = document.getElementById(btnId);
     if (!card || !btn) return;
@@ -1891,6 +1947,231 @@ function bindUI() {
     if (S.current && S.current.bounds) S.map.fitBounds(toBounds(S.current.bounds));
   };
 }
+
+/* ---------------- 物品用途（独立页面） ----------------
+ * 「这件东西有啥用」纯查数据，不做截图识别：
+ *   藏身处 —— 哪个设施哪一级要几个、是否必须战局内找到
+ *   任务   —— 哪个任务要它、要几个
+ * 默认只列「两边都要」的那批，那才是真正影响留不留的。
+ */
+function itemUseCard(x) {
+  const done = S.done || new Set();
+  const hz = S.hz || {};
+  // 藏身处：当前建到第几级，该级及以下都算做好了，只有更高等级还缺
+  const isHzDone = (h) => ((hz[h.id] || {}).lv || 0) >= h.l;
+  const hzLive = x.hideout.filter((h) => !isHzDone(h));
+  const tkLive = x.tasks.filter((t) => !(S.done && S.done.has(t.id)));
+  const hzTotal = x.hideout.reduce((s, h) => s + (h.c || 0), 0);
+  const tkTotal = x.tasks.reduce((s, t) => s + (t.c || 0), 0);
+  const need = hzLive.reduce((s, h) => s + (h.c || 0), 0) + tkLive.reduce((s, t) => s + (t.c || 0), 0);
+  const allTotal = hzTotal + tkTotal;
+  const both = x.hideout.length && x.tasks.length;
+  const icon = x.i ? `<img src="./${x.i}" alt="">` : "";
+  const wished = S.wish && S.wish["item:" + x.id];
+
+  const tagH = (h) =>
+    `<span class="iu-tag${isHzDone(h) ? " done" : ""}">${esc(h.s)} <b>Lv.${h.l}</b> ×${h.c}${
+      h.fir ? '<i class="fir">FIR</i>' : ""}</span>`;
+  const tagT = (t) =>
+    `<span class="iu-tag${(S.done && S.done.has(t.id)) ? " done" : ""}">${esc(t.t)}${
+      t.c ? " ×" + t.c : ""}</span>`;
+  // 标签太多会把卡片撑得很难看（卢布这种 25 处设施），超过 8 个折叠
+  const tags = (arr, fmt) =>
+    arr.slice(0, 8).map(fmt).join("") +
+    (arr.length > 8 ? `<span class="iu-tag more">还有 ${arr.length - 8} 处</span>` : "");
+
+  const hzRow = x.hideout.length
+    ? `<div class="iu-row"><span class="iu-k">藏身处</span><div class="iu-tags">${tags(x.hideout, tagH)}</div></div>`
+    : "";
+  const tkRow = x.tasks.length
+    ? `<div class="iu-row"><span class="iu-k">任务</span><div class="iu-tags">${tags(x.tasks, tagT)}</div></div>`
+    : "";
+
+  const badge = need > 0
+    ? `<span class="iu-total" title="还需 ${need}，总共 ${allTotal}（已用掉 ${allTotal - need}）">还需 ${need.toLocaleString()}</span>`
+    : `<span class="iu-total clear" title="这件东西的所有用途都已完成，可以处置">已不用留</span>`;
+  const right = allTotal
+    ? `共 ${allTotal.toLocaleString()}${allTotal - need > 0 ? ` · 已用 ${(allTotal - need).toLocaleString()}` : ""}`
+    : "";
+
+  return `<div class="iu-card${both ? " both" : ""}${need === 0 ? " all-done" : ""}">
+    <div class="iu-h">${icon}<b>${esc(x.n)}</b><button class="iu-wish${wished ? " on" : ""}" data-id="${x.id}" title="${wished ? "移出愿望单" : "加入愿望单（战局内可在右下角看）"}">${wished ? "★" : "☆"}</button>${badge}
+      <span class="iu-cnt">${right}</span>
+    </div>${hzRow}${tkRow}</div>`;
+}
+
+// 「还需多少」：跟藏身处等级、任务完成度实时对齐。onlyHideout=true 时只算藏身处（从藏身处加的愿望单走这个口径）
+function itemNeedOf(x, onlyHideout) {
+  const hz = S.hz || {};
+  const done = S.done || new Set();
+  const h = x.hideout.filter((y) => ((hz[y.id] || {}).lv || 0) < y.l).reduce((s, y) => s + (y.c || 0), 0);
+  if (onlyHideout) return h;
+  const t = x.tasks.filter((y) => !done.has(y.id)).reduce((s, y) => s + (y.c || 0), 0);
+  return h + t;
+}
+
+/* ---------------- 愿望单 ----------------
+ * 物品页点 ★ 加入，地图页右下常驻显示「还需多少」，战局里对照着搜。
+ * 数量跟着任务完成度 / 藏身处等级走，跟物品页是同一套算法。
+ */
+function saveWish() {
+  try { localStorage.setItem(WISH_KEY, JSON.stringify(S.wish)); } catch {}
+}
+
+function renderWishCard() {
+  const card = document.getElementById("wish-card");
+  const box = document.getElementById("wish-list");
+  const cnt = document.getElementById("wish-count");
+  if (!card || !box) return;
+  const keys = Object.keys(S.wish || {});
+  if (cnt) cnt.textContent = keys.length ? keys.length + " 项" : "";
+  card.classList.toggle("hidden", keys.length === 0);
+  if (!keys.length) { box.innerHTML = ""; return; }
+  const uses = S.itemUses || {};
+
+  const rows = keys.map((key) => {
+    const v = S.wish[key];
+    if (!v) return "";
+    let name = "", icon = "", label = "", clear = false, tip = "";
+
+    if (v.k === "hz") {
+      // 行级：只追「这一行」要的个数，减掉这一行已经备的（同一件螺栓在不同设施各追各的）
+      const st = S.hz[v.stId] || {};
+      const have = (st.got || {})[v.key] || 0;
+      const built = (st.lv || 0) >= (v.lv || 0);
+      const need = Math.max(0, (v.c || 0) - have);
+      name = v.name || "";
+      icon = v.icon || "";
+      if (built) { label = "已建完"; clear = true; }
+      else if (need === 0) { label = "已备齐"; clear = true; }
+      else label = "×" + need.toLocaleString();
+      tip = `${v.st} Lv.${v.lv}：这一行需要 ${v.c} 个`;
+    } else {
+      const u = uses[v.itemId] || uses[key.slice(5)];
+      if (!u) return "";
+      name = u.n || "";
+      icon = u.i || "";
+      const need = itemNeedOf(u);
+      label = need === 0 ? "够了" : "还需 " + need.toLocaleString();
+      clear = need === 0;
+      tip = "整件物品：藏身处 + 任务合计";
+    }
+
+    return `<div class="wish-item" title="${esc(tip)}">
+      ${icon ? `<img src="./${icon}" alt="">` : ""}
+      <span class="wn" data-name="${esc(name)}" title="${esc(name)}">${esc(name)}${
+        v.k === "hz" ? `<span class="wst"> · ${esc(v.st)}</span>` : ""}</span>
+      <span class="wq${clear ? " clear" : ""}">${label}</span>
+      <button class="wdel" data-key="${esc(key)}" title="移出愿望单">×</button>
+    </div>`;
+  }).join("");
+  box.innerHTML = rows || '<div class="wish-empty">里面的东西都够了</div>';
+}
+
+function toggleWish(key, meta) {
+  if (S.wish[key]) delete S.wish[key];
+  else S.wish[key] = meta || { k: "item" };
+  saveWish();
+  renderWishCard();
+  renderItemsView();
+}
+
+// 一次性事件：物品页星标 + 愿望单里删除/跳转
+function bindWishEvents() {
+  const wbox = document.getElementById("wish-list");
+  if (wbox && !wbox.dataset.bound) {
+    wbox.dataset.bound = "1";
+    wbox.addEventListener("click", (e) => {
+      const del = e.target.closest(".wdel");
+      if (del) { toggleWish(del.dataset.key); return; }
+      const nm = e.target.closest(".wn");
+      if (nm) {
+        setView("items");
+        const inp = document.getElementById("items-q");
+        if (inp) { inp.value = nm.dataset.name || ""; renderItemsView(); }
+      }
+    });
+  }
+  const ibox = document.getElementById("items-body");
+  if (ibox && !ibox.dataset.wishBound) {
+    ibox.dataset.wishBound = "1";
+    ibox.addEventListener("click", (e) => {
+      const b = e.target.closest(".iu-wish");
+      if (!b) return;
+      e.stopPropagation();
+      toggleWish("item:" + b.dataset.id, { k: "item", itemId: b.dataset.id });   // 物品页加的是整件
+    });
+  }
+}
+
+function renderItemsView() {
+  const box = document.getElementById("items-body");
+  if (!box) return;
+  const inp = document.getElementById("items-q");
+  if (inp && !inp.dataset.bound) {
+    inp.dataset.bound = "1";
+    inp.oninput = () => renderItemsView();
+    inp.onkeydown = (e) => { if (e.key === "Escape") { inp.value = ""; renderItemsView(); } };
+  }
+  const chips = document.getElementById("items-chips");
+  if (chips && !chips.dataset.bound) {
+    chips.dataset.bound = "1";
+    chips.querySelectorAll("button").forEach((b) => {
+      b.onclick = () => {
+        S.iuFilter = b.dataset.f;
+        chips.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+        renderItemsView();
+      };
+    });
+  }
+  const f = S.iuFilter || "all";
+  const kw = ((inp && inp.value) || "").trim().toLowerCase();
+  const all = Object.entries(S.itemUses || {}).map(([id, v]) => ({ id, ...v }));
+  const kindOf = (x) => {
+    const hz = x.hideout.length > 0, tk = x.tasks.length > 0;
+    return hz && tk ? "both" : hz ? "hz" : "tk";
+  };
+  // chip 上的数字按全量统计，不随搜索变化
+  if (chips) {
+    const cnt = { all: all.length, both: 0, hz: 0, tk: 0 };
+    all.forEach((x) => { cnt[kindOf(x)]++; });
+    const label = { all: "全部", both: "两边都要", hz: "仅藏身处", tk: "仅任务" };
+    chips.querySelectorAll("button").forEach((b) => {
+      b.textContent = `${label[b.dataset.f]} ${cnt[b.dataset.f]}`;
+      b.classList.toggle("on", b.dataset.f === f);
+    });
+  }
+
+  // 默认「全部」——不再偷偷藏掉大半个库（曾经只列 63 条，剩下 410 条搜都搜不明白）
+  let list = all;
+  if (f !== "all") list = list.filter((x) => kindOf(x) === f);
+  if (kw) list = list.filter((x) => (x.n || "").toLowerCase().includes(kw));
+
+  // 排序：货币垫底 → 还需多的优先 → 已经不用留的沉底 → 用途条数多的优先
+  const MONEY = new Set(["卢布", "美元", "欧元"]);
+  list.sort((a, b) => {
+    const am = MONEY.has(a.n) ? 1 : 0, bm = MONEY.has(b.n) ? 1 : 0;
+    if (am !== bm) return am - bm;
+    const na = itemNeedOf(a), nb = itemNeedOf(b);
+    if ((na === 0) !== (nb === 0)) return na === 0 ? 1 : -1;
+    if (na !== nb) return nb - na;
+    return (b.hideout.length + b.tasks.length) - (a.hideout.length + a.tasks.length);
+  });
+
+  const CAP = 200;
+  const stat = document.getElementById("items-stat");
+  if (stat) {
+    stat.textContent = kw
+      ? `匹配 ${list.length} 种`
+      : `共 ${all.length} 种 · 当前筛选 ${list.length} 种${list.length > CAP ? `（显示前 ${CAP}）` : ""}`;
+  }
+  if (!list.length) { box.innerHTML = '<div class="iu-empty">没有匹配的物品</div>'; return; }
+  let html = list.slice(0, CAP).map(itemUseCard).join("");
+  if (list.length > CAP) html += `<div class="iu-empty">还有 ${list.length - CAP} 种，换个筛选或搜索关键词</div>`;
+  box.innerHTML = html;
+}
+
+window.renderItemsView = renderItemsView;
 
 window.openMapByName = (name) => {
   const m = S.maps.find((x) => x.norm === name || x.key === name);

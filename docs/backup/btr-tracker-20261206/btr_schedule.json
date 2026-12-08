@@ -1,0 +1,675 @@
+{
+ "_note": "BTR 时刻表：站点到达/离开时刻用『战局剩余秒数』表示（与游戏内倒计时一致）。站点顺序对应 web/data/markers/<map>.json 的 btrStops 数组下标。时刻为游戏固有数据，整理自社区实测。",
+ "maps": {
+  "woods": {
+   "name": "森林",
+   "raidDuration": 2100,
+   "spawnChance": 80,
+   "stopDuration": 120,
+   "stops": [
+    {
+     "n": "USEC检查站",
+     "x": 240.1,
+     "z": -65.1
+    },
+    {
+     "n": "锯木厂",
+     "x": -2.1,
+     "z": -139.2
+    },
+    {
+     "n": "Scav地堡",
+     "x": 178.1,
+     "z": -718.5
+    },
+    {
+     "n": "沉陷的村庄",
+     "x": -175.8,
+     "z": -667.2
+    },
+    {
+     "n": "旧锯木厂",
+     "x": -495.4,
+     "z": -262.6
+    },
+    {
+     "n": "列车停放处",
+     "x": -633.2,
+     "z": 141.5
+    },
+    {
+     "n": "路口",
+     "x": -94.3,
+     "z": -389.3
+    },
+    {
+     "n": "Emercom营地",
+     "x": -138.9,
+     "z": 243.1
+    }
+   ],
+   "routes": [
+    {
+     "id": "route1",
+     "name": "R1",
+     "group": "western",
+     "spawnTime": 1842,
+     "stops": [
+      {
+       "i": 0,
+       "s": "checkpoint",
+       "arrive": 1794.0,
+       "depart": 1674.0
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 1636.0,
+       "depart": 1516.0
+      },
+      {
+       "i": 2,
+       "s": "scavBunker",
+       "arrive": 1411.0,
+       "depart": 1291.0
+      },
+      {
+       "i": 3,
+       "s": "sunkenVillage",
+       "arrive": 1231.0,
+       "depart": 1111.0
+      },
+      {
+       "i": 4,
+       "s": "oldSawmill",
+       "arrive": 1047.0,
+       "depart": 927.0
+      },
+      {
+       "i": 5,
+       "s": "trainDepot",
+       "arrive": 878.0,
+       "depart": 758.0
+      },
+      {
+       "i": 0,
+       "s": "checkpoint",
+       "arrive": 566.4,
+       "depart": 446.4
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 409.4,
+       "depart": 289.4
+      },
+      {
+       "i": 2,
+       "s": "scavBunker",
+       "arrive": 209.7,
+       "depart": 89.7
+      },
+      {
+       "i": 3,
+       "s": "sunkenVillage",
+       "arrive": 25.8,
+       "depart": 0.0
+      }
+     ]
+    },
+    {
+     "id": "route2",
+     "name": "R2",
+     "group": "western",
+     "spawnTime": 1842,
+     "stops": [
+      {
+       "i": 0,
+       "s": "checkpoint",
+       "arrive": 1774.7,
+       "depart": 1654.7
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 1617.7,
+       "depart": 1497.7
+      },
+      {
+       "i": 6,
+       "s": "junction",
+       "arrive": 1467.9,
+       "depart": 1347.9
+      },
+      {
+       "i": 4,
+       "s": "oldSawmill",
+       "arrive": 1258.4,
+       "depart": 1138.4
+      },
+      {
+       "i": 5,
+       "s": "trainDepot",
+       "arrive": 1089.5,
+       "depart": 969.5
+      },
+      {
+       "i": 7,
+       "s": "emercomBase",
+       "arrive": 864.3,
+       "depart": 744.3
+      },
+      {
+       "i": 0,
+       "s": "checkpoint",
+       "arrive": 657.9,
+       "depart": 537.9
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 500.8,
+       "depart": 380.8
+      },
+      {
+       "i": 6,
+       "s": "junction",
+       "arrive": 351.1,
+       "depart": 231.1
+      },
+      {
+       "i": 4,
+       "s": "oldSawmill",
+       "arrive": 141.6,
+       "depart": 21.6
+      }
+     ]
+    },
+    {
+     "id": "route3",
+     "name": "R3",
+     "group": "eastern",
+     "spawnTime": 1811,
+     "stops": [
+      {
+       "i": 4,
+       "s": "oldSawmill",
+       "arrive": 1759.0,
+       "depart": 1639.0
+      },
+      {
+       "i": 5,
+       "s": "trainDepot",
+       "arrive": 1553.0,
+       "depart": 1433.0
+      },
+      {
+       "i": 3,
+       "s": "sunkenVillage",
+       "arrive": 1314.0,
+       "depart": 1194.0
+      },
+      {
+       "i": 2,
+       "s": "scavBunker",
+       "arrive": 1126.0,
+       "depart": 1006.0
+      },
+      {
+       "i": 0,
+       "s": "checkpoint",
+       "arrive": 861.0,
+       "depart": 741.0
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 714.0,
+       "depart": 594.0
+      },
+      {
+       "i": 6,
+       "s": "junction",
+       "arrive": 544.0,
+       "depart": 424.0
+      },
+      {
+       "i": 4,
+       "s": "oldSawmill",
+       "arrive": 313.0,
+       "depart": 193.0
+      },
+      {
+       "i": 5,
+       "s": "trainDepot",
+       "arrive": 123.0,
+       "depart": 3.0
+      }
+     ]
+    },
+    {
+     "id": "route4",
+     "name": "R4",
+     "group": "eastern",
+     "spawnTime": 1811,
+     "stops": [
+      {
+       "i": 4,
+       "s": "oldSawmill",
+       "arrive": 1769.0,
+       "depart": 1649.0
+      },
+      {
+       "i": 6,
+       "s": "junction",
+       "arrive": 1559.4,
+       "depart": 1439.4
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 1409.7,
+       "depart": 1289.7
+      },
+      {
+       "i": 7,
+       "s": "emercomBase",
+       "arrive": 1240.3,
+       "depart": 1120.3
+      },
+      {
+       "i": 5,
+       "s": "trainDepot",
+       "arrive": 1015.2,
+       "depart": 895.2
+      },
+      {
+       "i": 4,
+       "s": "oldSawmill",
+       "arrive": 846.2,
+       "depart": 726.2
+      },
+      {
+       "i": 6,
+       "s": "junction",
+       "arrive": 636.7,
+       "depart": 516.7
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 487.0,
+       "depart": 367.0
+      },
+      {
+       "i": 7,
+       "s": "emercomBase",
+       "arrive": 317.6,
+       "depart": 197.6
+      },
+      {
+       "i": 5,
+       "s": "trainDepot",
+       "arrive": 92.4,
+       "depart": 0.0
+      }
+     ]
+    },
+    {
+     "id": "route5",
+     "name": "R5",
+     "group": "western",
+     "spawnTime": 1842,
+     "stops": [
+      {
+       "i": 0,
+       "s": "checkpoint",
+       "arrive": 1792.0,
+       "depart": 1672.0
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 1661.0,
+       "depart": 1541.0
+      },
+      {
+       "i": 2,
+       "s": "scavBunker",
+       "arrive": 1455.0,
+       "depart": 1335.0
+      },
+      {
+       "i": 3,
+       "s": "sunkenVillage",
+       "arrive": 1279.0,
+       "depart": 1159.0
+      },
+      {
+       "i": 5,
+       "s": "trainDepot",
+       "arrive": 1040.1,
+       "depart": 920.1
+      },
+      {
+       "i": 4,
+       "s": "oldSawmill",
+       "arrive": 871.2,
+       "depart": 751.2
+      },
+      {
+       "i": 6,
+       "s": "junction",
+       "arrive": 661.7,
+       "depart": 541.7
+      },
+      {
+       "i": 7,
+       "s": "emercomBase",
+       "arrive": 462.6,
+       "depart": 342.6
+      },
+      {
+       "i": 0,
+       "s": "checkpoint",
+       "arrive": 256.2,
+       "depart": 136.2
+      },
+      {
+       "i": 1,
+       "s": "sawmill",
+       "arrive": 99.1,
+       "depart": 0.0
+      }
+     ]
+    }
+   ]
+  },
+  "streets-of-tarkov": {
+   "name": "街区",
+   "raidDuration": 2400,
+   "spawnChance": 100,
+   "stopDuration": 100,
+   "stops": [
+    {
+     "n": "Rodina影院",
+     "x": -146.5,
+     "z": 402.8
+    },
+    {
+     "n": "电车",
+     "x": -225.3,
+     "z": 236.3
+    },
+    {
+     "n": "Pinewood酒店",
+     "x": -125.0,
+     "z": 72.0
+    },
+    {
+     "n": "废弃Scav检查点",
+     "x": 126.2,
+     "z": 35.5
+    },
+    {
+     "n": "倒塌的吊车",
+     "x": 207.2,
+     "z": 248.8
+    },
+    {
+     "n": "市中心",
+     "x": -4.0,
+     "z": 202.9
+    }
+   ],
+   "routes": [
+    {
+     "id": "cinema",
+     "name": "电影院路线",
+     "group": "cinema",
+     "spawnTime": 2106,
+     "stops": [
+      {
+       "i": 0,
+       "s": "rodinaCinema",
+       "arrive": 2060.0,
+       "depart": 1959.0
+      },
+      {
+       "i": 1,
+       "s": "tram",
+       "arrive": 1930.0,
+       "depart": 1822.0
+      },
+      {
+       "i": 2,
+       "s": "pinewoodHotel",
+       "arrive": 1780.0,
+       "depart": 1635.0
+      },
+      {
+       "i": 3,
+       "s": "oldScavCheckpoint",
+       "arrive": 1593.0,
+       "depart": 1492.0
+      },
+      {
+       "i": 4,
+       "s": "collapsedCrane",
+       "arrive": 1457.0,
+       "depart": 1328.0
+      },
+      {
+       "i": 5,
+       "s": "cityCenter",
+       "arrive": 1280.0,
+       "depart": 1144.0
+      },
+      {
+       "i": 0,
+       "s": "rodinaCinema",
+       "arrive": 1065.0,
+       "depart": 936.0
+      },
+      {
+       "i": 1,
+       "s": "tram",
+       "arrive": 907.0,
+       "depart": 799.0
+      },
+      {
+       "i": 2,
+       "s": "pinewoodHotel",
+       "arrive": 757.0,
+       "depart": 612.0
+      },
+      {
+       "i": 3,
+       "s": "oldScavCheckpoint",
+       "arrive": 570.0,
+       "depart": 469.0
+      },
+      {
+       "i": 4,
+       "s": "collapsedCrane",
+       "arrive": 434.0,
+       "depart": 305.0
+      },
+      {
+       "i": 5,
+       "s": "cityCenter",
+       "arrive": 257.0,
+       "depart": 121.0
+      },
+      {
+       "i": 0,
+       "s": "rodinaCinema",
+       "arrive": 42.0,
+       "depart": 0.0
+      }
+     ]
+    },
+    {
+     "id": "crane",
+     "name": "倒塌吊车路线",
+     "group": "crane",
+     "spawnTime": 2035,
+     "stops": [
+      {
+       "i": 4,
+       "s": "collapsedCrane",
+       "arrive": 2020.0,
+       "depart": 1918.0
+      },
+      {
+       "i": 5,
+       "s": "cityCenter",
+       "arrive": 1884.0,
+       "depart": 1780.0
+      },
+      {
+       "i": 0,
+       "s": "rodinaCinema",
+       "arrive": 1702.0,
+       "depart": 1576.0
+      },
+      {
+       "i": 1,
+       "s": "tram",
+       "arrive": 1547.0,
+       "depart": 1433.0
+      },
+      {
+       "i": 2,
+       "s": "pinewoodHotel",
+       "arrive": 1390.0,
+       "depart": 1245.0
+      },
+      {
+       "i": 3,
+       "s": "oldScavCheckpoint",
+       "arrive": 1202.0,
+       "depart": 1057.0
+      },
+      {
+       "i": 4,
+       "s": "collapsedCrane",
+       "arrive": 1022.0,
+       "depart": 901.0
+      },
+      {
+       "i": 5,
+       "s": "cityCenter",
+       "arrive": 867.0,
+       "depart": 763.0
+      },
+      {
+       "i": 0,
+       "s": "rodinaCinema",
+       "arrive": 685.0,
+       "depart": 559.0
+      },
+      {
+       "i": 1,
+       "s": "tram",
+       "arrive": 530.0,
+       "depart": 416.0
+      },
+      {
+       "i": 2,
+       "s": "pinewoodHotel",
+       "arrive": 373.0,
+       "depart": 228.0
+      },
+      {
+       "i": 3,
+       "s": "oldScavCheckpoint",
+       "arrive": 185.0,
+       "depart": 40.0
+      },
+      {
+       "i": 4,
+       "s": "collapsedCrane",
+       "arrive": 5.0,
+       "depart": 0.0
+      }
+     ]
+    },
+    {
+     "id": "expo",
+     "name": "展览馆路线",
+     "group": "expo",
+     "spawnTime": 1814,
+     "stops": [
+      {
+       "i": 3,
+       "s": "oldScavCheckpoint",
+       "arrive": 1775.0,
+       "depart": 1647.0
+      },
+      {
+       "i": 2,
+       "s": "pinewoodHotel",
+       "arrive": 1583.0,
+       "depart": 1490.0
+      },
+      {
+       "i": 1,
+       "s": "tram",
+       "arrive": 1446.0,
+       "depart": 1297.0
+      },
+      {
+       "i": 0,
+       "s": "rodinaCinema",
+       "arrive": 1269.0,
+       "depart": 1139.0
+      },
+      {
+       "i": 4,
+       "s": "collapsedCrane",
+       "arrive": 1061.0,
+       "depart": 960.0
+      },
+      {
+       "i": 3,
+       "s": "oldScavCheckpoint",
+       "arrive": 909.0,
+       "depart": 812.0
+      },
+      {
+       "i": 2,
+       "s": "pinewoodHotel",
+       "arrive": 748.0,
+       "depart": 655.0
+      },
+      {
+       "i": 1,
+       "s": "tram",
+       "arrive": 611.0,
+       "depart": 462.0
+      },
+      {
+       "i": 0,
+       "s": "rodinaCinema",
+       "arrive": 434.0,
+       "depart": 304.0
+      },
+      {
+       "i": 4,
+       "s": "collapsedCrane",
+       "arrive": 226.0,
+       "depart": 125.0
+      },
+      {
+       "i": 3,
+       "s": "oldScavCheckpoint",
+       "arrive": 74.0,
+       "depart": 0.0
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

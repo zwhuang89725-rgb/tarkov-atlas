@@ -729,6 +729,7 @@ function applyGamma(p) {
         const n = parseInt(out, 10) || 0;   // Apply 返回成功设置的显示器数
         const ok = !err && n > 0;
         if (!ok) log("gamma fail", err ? err.message : (out || "(empty)"));
+        else log("gamma applied", n, g.toFixed(2));
         resolve({ ok, displays: n, gamma: g, brightness: b, contrast: c });
       });
   });
@@ -742,15 +743,20 @@ ipcMain.handle("gamma-hotkeys", (_e, list) => {
   try { globalShortcut.unregisterAll(); } catch (e) {}
   gammaBindings = Array.isArray(list) ? list.filter((x) => x && x.key) : [];
   let ok = 0;
+  const failed = [];
   gammaBindings.forEach((p) => {
     try {
       if (globalShortcut.register(p.key, () => {
         applyGamma(p);
         if (win) win.webContents.send("gamma-applied", p);
       })) ok++;
-    } catch (e) { log("hotkey fail", p.key, e.message); }
+      else failed.push(p.key);
+    } catch (e) { failed.push(p.key); log("hotkey throw", p.key, e.message); }
   });
-  return { ok, total: gammaBindings.length };
+  log("hotkeys", ok + "/" + gammaBindings.length,
+      "failed:", failed.length ? failed.join(",") : "none",
+      "keys:", gammaBindings.map((x) => x.key).join(",") || "none");
+  return { ok, total: gammaBindings.length, failed };
 });
 
 ipcMain.handle("pick-dir", async () => {

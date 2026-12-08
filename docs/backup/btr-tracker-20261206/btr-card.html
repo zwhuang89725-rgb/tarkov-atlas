@@ -1,0 +1,20 @@
+<!-- BTR 追踪：按「战局剩余时间」推算 BTR 现在跑到哪（只在森林/街区这类有 BTR 的图出现）
+     原理：BTR 每局沿固定路线巡航、每站停固定时长，时刻表用「剩余秒数」表示，
+     所以知道倒计时就能反推位置——不是读游戏内存，也不是玩家上报。 -->
+<section class="btr glass hidden" id="btr-card">
+  <div class="btr-h">
+    <span>BTR 追踪</span>
+    <span class="btr-clock" id="btr-clock">--:--</span>
+  </div>
+  <div class="btr-row">
+    <span class="btr-lbl">剩余</span>
+    <input type="number" id="btr-min" min="0" max="99" step="1" value="35" class="btr-in">
+    <span class="btr-sep">:</span>
+    <input type="number" id="btr-sec" min="0" max="59" step="1" value="0" class="btr-in">
+    <button class="chip" id="btr-toggle">开始</button>
+  </div>
+  <div class="btr-row">
+    <select id="btr-route" class="btr-sel"></select>
+  </div>
+  <div class="btr-next" id="btr-next">填游戏里的战局剩余时间，再点开始</div>
+</section>
