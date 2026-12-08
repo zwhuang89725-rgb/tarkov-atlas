@@ -204,14 +204,25 @@ function writeApplyScript(opts) {
     "while (Get-Process -Name " + q(procName) + " -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 }",
     "$src = " + q(opts.stageRoot),
     "$dst = " + q(opts.appDir),
+    "$work = " + q(tmp),
     // 散装目录 resources\app 的优先级高于 app.asar：存在时 Electron 跑的是它，
     // 只换 asar 等于没换（装完还是旧代码、版本号不变、会一直提示更新）。先清掉。
     "if ((Test-Path (Join-Path $src 'resources\\app.asar')) -and (Test-Path (Join-Path $dst 'resources\\app'))) {",
     "  Remove-Item -LiteralPath (Join-Path $dst 'resources\\app') -Recurse -Force -ErrorAction SilentlyContinue",
     "}",
     "robocopy $src $dst /E /R:2 /W:2 /NFL /NDL /NJH /NJS /NP > " + q(copyLog) + " 2>&1",
-    "Add-Content -Path " + q(copyLog) + " -Value ('robocopy exit ' + $LASTEXITCODE)",
+    "$rc = $LASTEXITCODE",
+    "Add-Content -Path " + q(copyLog) + " -Value ('robocopy exit ' + $rc)",
     "if (Test-Path (Join-Path $dst " + q(EXE) + ")) { Start-Process -FilePath (Join-Path $dst " + q(EXE) + ") }",
+    // 装成功（robocopy 0-7 都算成功）就立刻回收磁盘：110MB 压缩包 + 280MB 解压结果没理由留着；
+    // 失败的话保留现场，方便下次排查
+    "if ($rc -le 7) {",
+    "  Start-Sleep -Seconds 3",
+    "  Remove-Item -LiteralPath (Join-Path $work 'stage') -Recurse -Force -ErrorAction SilentlyContinue",
+    "  Get-ChildItem -Path $work -Filter '*.zip' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue",
+    "  $left = @(Get-ChildItem -Path $work -ErrorAction SilentlyContinue).Count",
+    "  Add-Content -Path " + q(copyLog) + " -Value ('cleanup done, left ' + $left + ' item(s)')",
+    "}",
   ].join("\r\n");
   fs.writeFileSync(ps1, ps, "utf8");
 
