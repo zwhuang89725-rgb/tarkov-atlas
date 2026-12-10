@@ -781,3 +781,134 @@ body[data-view="goon"] #layer-card,
 body[data-view="goon"] #detail,
 body[data-view="goon"] .leaflet-control-zoom{display:none !important}
 body[data-view="goon"] #map{display:none !important}
+
+/* ---------- 物品页子分类：用途总览 / 要不要留 ---------- */
+.iu-tabs{display:flex;gap:4px;background:rgba(255,255,255,.04);border:1px solid var(--line);
+  border-radius:9px;padding:3px}
+.iu-tabs button{background:none;border:0;color:var(--dim);font-size:12px;padding:5px 13px;
+  border-radius:7px;cursor:pointer;transition:.14s;white-space:nowrap}
+.iu-tabs button:hover{color:var(--txt)}
+.iu-tabs button.on{background:rgba(200,170,100,.16);color:var(--gold)}
+
+/* 结果行 */
+.kp-row{display:flex;align-items:center;gap:10px;background:rgba(19,25,30,.9);
+  border:1px solid var(--line);border-radius:9px;padding:7px 11px;cursor:pointer;transition:.12s}
+.kp-row:hover{border-color:rgba(200,170,100,.45);background:rgba(200,170,100,.05)}
+.kp-row img,.kp-noic{width:38px;height:28px;object-fit:contain;flex:0 0 auto}
+.kp-row b{font-size:12.5px;font-weight:500;flex:1;min-width:0;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.kp-badge{font-size:10.5px;border-radius:5px;padding:2px 8px;border:1px solid;white-space:nowrap}
+.kp-badge.keep{color:#f0e2bd;background:rgba(200,170,100,.16);border-color:rgba(200,170,100,.45)}
+.kp-badge.meh{color:#9fb6c4;background:rgba(120,150,170,.12);border-color:rgba(120,150,170,.35)}
+.kp-badge.sell{color:#9fd6a3;background:rgba(95,191,106,.13);border-color:rgba(95,191,106,.4)}
+.kp-need{font-size:11px;color:var(--dim-2);flex:0 0 64px;text-align:right}
+.kp-arrow{color:var(--dim-2);font-size:11px}
+
+/* 详情面板 */
+.kp-detail{max-width:940px;display:flex;flex-direction:column;gap:10px;padding-bottom:28px}
+.kp-back{self-align:flex-start;background:rgba(255,255,255,.05);border:1px solid var(--line);
+  color:var(--dim);font-size:11.5px;padding:5px 11px;border-radius:7px;cursor:pointer;width:fit-content}
+.kp-back:hover{color:var(--txt);border-color:rgba(255,255,255,.22)}
+.kp-top{display:flex;align-items:center;gap:12px;background:rgba(19,25,30,.9);
+  border:1px solid var(--line);border-radius:11px;padding:12px 14px}
+.kp-icon{width:56px;height:42px;object-fit:contain}
+.kp-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.kp-title b{font-size:15px}
+.kp-why{font-size:11.5px;color:var(--dim)}
+.kp-verdict{font-size:12px;border-radius:6px;padding:4px 11px;border:1px solid;white-space:nowrap}
+.kp-verdict.keep{color:#f0e2bd;background:rgba(200,170,100,.16);border-color:rgba(200,170,100,.45)}
+.kp-verdict.meh{color:#9fb6c4;background:rgba(120,150,170,.12);border-color:rgba(120,150,170,.35)}
+.kp-verdict.sell{color:#9fd6a3;background:rgba(95,191,106,.13);border-color:rgba(95,191,106,.4)}
+.kp-price{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);
+  border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.kp-price div{background:rgba(19,25,30,.95);padding:9px 11px;display:flex;flex-direction:column;gap:3px}
+.kp-price span{font-size:10.5px;color:var(--dim-2);letter-spacing:.5px}
+.kp-price b{font-size:12.5px;color:var(--txt);font-weight:600}
+.kp-sec{display:flex;align-items:baseline;gap:8px;font-size:11.5px;color:var(--gold);
+  letter-spacing:.8px;margin-top:6px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.kp-sec b{color:#f0e2bd;font-size:13px;font-weight:600;margin-left:auto}
+.kp-li{display:flex;justify-content:space-between;gap:14px;font-size:12px;padding:4px 2px;
+  border-bottom:1px dashed rgba(255,255,255,.05)}
+.kp-li span{overflow:hidden;text-overflow:ellipsis}
+.kp-li b{color:var(--dim);font-weight:500;white-space:nowrap}
+.kp-li.off{opacity:.42;text-decoration:line-through}
+.kp-li.none{color:var(--dim-2);font-style:italic;border-bottom:0}
+.kp-li .fir{font-style:normal;font-size:9.5px;color:var(--orange);border:1px solid rgba(226,146,69,.4);
+  border-radius:3px;padding:0 3px;margin-left:4px;vertical-align:1px}
+.kp-ing{font-size:11px;color:var(--dim-2);padding:0 2px 6px 12px;line-height:1.6}
+.kp-foot{font-size:11px;color:var(--dim-2);margin-top:8px;line-height:1.6}
+
+/* 详情面板居中，别让右侧空一大片 */
+.kp-detail{margin:0 auto}
+.kp-back{color:var(--dim);background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16)}
+.kp-back:hover{color:var(--gold);border-color:rgba(200,170,100,.5)}
+.kp-detail .iu-wish{font-size:18px;color:rgba(255,255,255,.42)}
+.kp-detail .iu-wish.on{color:var(--gold)}
+
+/* 详情页图标：物品 20px / 行内材料 15px / 商人头像 18px 圆角 */
+.kp-l{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.kp-l em{font-style:normal;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kp-i{width:20px;height:20px;flex:0 0 auto;object-fit:contain;border-radius:4px;
+  background:rgba(255,255,255,.05);padding:1px}
+.kp-it{width:15px;height:15px;flex:0 0 auto;object-fit:contain;border-radius:3px}
+.kp-i-ph{border:1px dashed var(--line-2);background:none}
+.kp-av{position:relative;width:18px;height:18px;flex:0 0 auto;border-radius:5px;overflow:hidden;
+  display:inline-flex;align-items:center;justify-content:center;background:#2b333b;
+  font-size:9px;color:var(--dim)}
+.kp-av i{font-style:normal}
+.kp-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.kp-dim{color:var(--dim-2);font-size:11px;flex:0 0 auto}
+.kp-tool{font-style:normal;font-size:9px;color:var(--orange);border:1px solid rgba(226,146,69,.35);
+  border-radius:3px;padding:0 3px;margin-left:3px}
+.kp-ing{display:flex;flex-wrap:wrap;gap:4px 12px;padding:2px 0 7px 26px}
+.kp-mat{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--dim)}
+
+/* 图标可辨性：放大一档 + 提点底色，长列表靠图标扫读 */
+.kp-li{padding:5px 4px}
+.kp-li:nth-child(even){background:rgba(255,255,255,.016)}
+.kp-i{width:22px;height:22px;background:rgba(255,255,255,.08)}
+.kp-it{width:17px;height:17px;background:rgba(255,255,255,.06);border-radius:3px}
+.kp-av{width:21px;height:21px;border-radius:6px;background:#333c45;font-size:10px}
+.kp-l{gap:7px}
+.kp-li b{color:#c3ced6}
+
+/* 再放大一档 + 区块底板：任务/藏身处/配方/兑换 各自成块 */
+.kp-i{width:26px;height:26px;border-radius:5px}
+.kp-it{width:18px;height:18px}
+.kp-av{width:24px;height:24px;border-radius:7px;font-size:11px}
+.kp-li{padding:6px 8px}
+.kp-sec{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.06);
+  border-radius:8px;padding:7px 11px;margin-top:12px;border-bottom:1px solid rgba(255,255,255,.06)}
+.kp-sec b{background:rgba(200,170,100,.14);border-radius:5px;padding:0 7px;font-size:12px}
+
+/* 详情与上方搜索/标题同宽，别居中错位 */
+.kp-detail{max-width:1180px;width:100%;margin:0}
+
+/* 价格时效条 */
+.kp-age{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  font-size:11px;color:var(--dim-2);padding:0 2px}
+.kp-age button{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--dim);
+  border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer}
+.kp-age button:hover{color:var(--gold);border-color:rgba(200,170,100,.5)}
+.kp-age button:disabled{opacity:.5;cursor:default}
+.kp-err{color:var(--red);font-style:normal}
+
+/* 物品页子分类：挪到页面中间 + 放大一档，让它更醒目 */
+.iu-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;column-gap:16px}
+.iu-head > div:first-child{grid-column:1;min-width:0}
+.iu-tabs{grid-column:2;justify-self:center;padding:4px;gap:6px;border-radius:12px;
+  background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
+.iu-tabs button{font-size:14px;padding:8px 22px;border-radius:9px;font-weight:500;letter-spacing:.3px}
+.iu-tabs button.on{background:rgba(200,170,100,.2);color:#f0e2bd;
+  box-shadow:inset 0 0 0 1px rgba(200,170,100,.45)}
+
+/* 「要不要留」里的任务行：可点击跳转 */
+.kp-task{cursor:pointer;border-radius:6px;transition:background .12s}
+.kp-task:hover{background:rgba(200,170,100,.1);box-shadow:inset 2px 0 0 var(--gold)}
+.kp-task:hover em{color:#f0e2bd}
+.kp-go{font-size:10.5px;color:var(--dim-2);border:1px solid var(--line);
+  border-radius:5px;padding:1px 6px;margin-left:auto;margin-right:8px;opacity:0;transition:opacity .12s}
+.kp-task:hover .kp-go{opacity:1;color:var(--gold);border-color:rgba(200,170,100,.5)}
+
+/* 跳转提示常显（淡），悬停变亮——纯 hover 才出现的话用户不知道能点 */
+.kp-go{opacity:.45}

@@ -831,6 +831,16 @@ def main():
     print(f"   物品用途 {len(uses)} 种（藏身处+任务都用 {both} 种）")
     dump("item_uses.json", uses)
 
+    # ---- 要不要留：价格 / 藏身处配方 / 商人兑换 ----
+    try:
+        import sys as _sys
+        if ROOT not in _sys.path:
+            _sys.path.insert(0, ROOT)
+        from gen_keep import build_keep
+        build_keep(items_db, items_zh, hideout_out, traders_zh)
+    except Exception as e:
+        print("   keep.json 生成失败（前端会退回只有任务/藏身处）：", e)
+
     # 中文地名层：撤离点名自动生成（坐标权威）+ config/landmarks.json 的人工地名（r=1，优先）
     manual_path = os.path.join(ROOT, "config", "landmarks.json")
     manual = {}

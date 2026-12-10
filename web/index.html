@@ -213,6 +213,10 @@
       <h2>物品用途</h2>
       <p>搜一件东西，看它是哪个设施升级的材料、又被哪些任务要</p>
     </div>
+    <div class="iu-tabs" id="iu-tabs">
+      <button data-tab="uses" class="on">用途总览</button>
+      <button data-tab="keep">要不要留</button>
+    </div>
   </div>
   <div class="iu-toolbar">
     <input id="items-q" type="search" placeholder="搜索物品名，例如：电源线 / 螺栓 / 6L31…" autocomplete="off">
@@ -225,6 +229,7 @@
     <span id="items-stat" class="iu-stat"></span>
   </div>
   <div id="items-body" class="iu-body"></div>
+  <div id="keep-body" class="iu-body hidden"></div>
 </section>
 
 <div id="detail" class="detail hidden"></div>

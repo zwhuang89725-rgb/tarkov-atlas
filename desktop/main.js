@@ -8,6 +8,7 @@ const { execFile } = require("child_process");
 const { TASK_STATUS, parseTaskEvents, parseMapName, sessionStart, sortSessions } = require("./logparser");
 const { fetchGoon } = require("./goon");
 const updater = require("./updater");
+const prices = require("./prices");
 
 // 说明：曾为排查任务页"透明叠层"问题关过硬件加速，后来定位到真因是 CSS 类名冲突
 // （表格行 class="live" 命中了地图浮层的 .live{position:absolute}），已恢复硬件加速。
@@ -573,6 +574,20 @@ function clampMiniPos(x, y) {
 app.whenReady().then(async () => {
   createWindow();
   log("argv", process.argv.join(" "));
+
+  // 跳蚤价格：启动 20 秒后静默检查一次，24 小时内刷过就只把缓存推给界面。
+  // 放延迟里是为了不和首屏抢带宽（全量 items 有 17MB）。
+  setTimeout(async () => {
+    const cached = prices.get(app);
+    if (cached && !prices.stale(app)) { send("prices", cached); return; }
+    try {
+      const r = await prices.refresh(app);
+      send("prices", r);
+      log("prices auto refresh ok", Object.keys(r.price || {}).length);
+    } catch (e) {
+      log("prices auto refresh fail", (e && e.message) || e);
+    }
+  }, 20000);
 
   /* 小地图自检（远程验证用）：
    *   --mini                 启动就开小窗
@@ -1369,4 +1384,22 @@ ipcMain.handle("update-open-page", (_e, url) => {
   const u = String(url || "");
   if (!/^https:\/\/github\.com\//i.test(u)) return Promise.resolve(false);
   return openExternalSafe(u);
+});
+
+/* ---------- 跳蚤价格（「要不要留」用） ----------
+ * 只读公开 JSON，不碰游戏。缓存落在 userData/prices.json，24 小时刷一次。
+ * 拉不到就静默失败，界面继续用安装包里的快照。
+ */
+ipcMain.handle("prices-get", () => prices.get(app));
+
+ipcMain.handle("prices-refresh", async () => {
+  try {
+    const r = await prices.refresh(app);
+    send("prices", r);
+    log("prices refresh ok", Object.keys(r.price || {}).length);
+    return { ok: true, price: r.price, at: r.at };
+  } catch (e) {
+    log("prices refresh fail", (e && e.message) || e);
+    return { ok: false, error: String((e && e.message) || e) };
+  }
 });

@@ -16,6 +16,11 @@ contextBridge.exposeInMainWorld("atlas", {
   copyText: (text) => ipcRenderer.invoke("copy-text", text),
   getGoon: (force) => ipcRenderer.invoke("goon", force),
 
+  // 跳蚤价格（「要不要留」子分类用；拉不到就用包内快照）
+  getPrices: () => ipcRenderer.invoke("prices-get"),
+  refreshPrices: () => ipcRenderer.invoke("prices-refresh"),
+  onPrices: (cb) => ipcRenderer.on("prices", (_e, p) => cb(p)),
+
   // 小地图浮窗（画中画）
   getMiniState: () => ipcRenderer.invoke("mini-state"),
   toggleMini: () => ipcRenderer.invoke("mini-toggle"),

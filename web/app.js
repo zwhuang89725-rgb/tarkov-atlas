@@ -1369,7 +1369,7 @@ function setView(v) {
   if (v === "hideout") renderHideout();
   else if (v === "tasks") { renderTraderBar(); renderTasksView(); }
   else if (v === "goon") renderGoonPage();
-  else if (v === "items") renderItemsView();
+  else if (v === "items") renderIuView();
   else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
   if (v === "map") renderWishCard();   // 回地图页时按最新进度刷一遍愿望单
   updateProgress();
@@ -2124,8 +2124,8 @@ function renderItemsView() {
   const inp = document.getElementById("items-q");
   if (inp && !inp.dataset.bound) {
     inp.dataset.bound = "1";
-    inp.oninput = () => renderItemsView();
-    inp.onkeydown = (e) => { if (e.key === "Escape") { inp.value = ""; renderItemsView(); } };
+    inp.oninput = () => renderIuView();
+    inp.onkeydown = (e) => { if (e.key === "Escape") { inp.value = ""; S.kpDetail = null; renderIuView(); } };
   }
   const chips = document.getElementById("items-chips");
   if (chips && !chips.dataset.bound) {
@@ -2185,6 +2185,376 @@ function renderItemsView() {
   box.innerHTML = html;
 }
 
+/* ---------------- 要不要留（物品页子分类） ----------------
+ * 判定只看三样东西，全部本地算：
+ *   1) 你的进度：已完成任务 / 已建藏身处等级 —— 和「用途总览」同一套口径
+ *   2) 四类用途：任务要、藏身处要、配方能做、商人能换（crafts / barters 烘焙进 keep.json）
+ *   3) 跳蚤价：卖不卖得掉、多少级才能挂
+ */
+let KEEP_P = null;
+let PRICE_AT = 0;        // 当前价格数据的生成时间（毫秒）
+let KPRICE_BUSY = false; // 正在刷新价格的标记
+function _kpPush(m, k, v) { if (!m.has(k)) m.set(k, []); m.get(k).push(v); }
+
+function buildKeepIndex(k) {
+  const idx = { craftIn: new Map(), craftOut: new Map(), barterIn: new Map(), barterOut: new Map() };
+  (k.crafts || []).forEach((c) => {
+    _kpPush(idx.craftOut, c.p, c);
+    (c.ing || []).forEach((x) => _kpPush(idx.craftIn, x[0], c));
+  });
+  (k.barters || []).forEach((b) => {
+    _kpPush(idx.barterOut, b.off, b);
+    (b.req || []).forEach((x) => _kpPush(idx.barterIn, x[0], b));
+  });
+  k.idx = idx;
+  return k;
+}
+
+function ensureKeep() {
+  if (S.keep) return Promise.resolve(S.keep);
+  if (!KEEP_P) {
+    KEEP_P = fetch("./data/keep.json").then((r) => r.json())
+      .then((k) => {
+        S.keep = buildKeepIndex(k);
+        if (k.price_at) PRICE_AT = k.price_at;
+        loadLivePrices();          // 桌面版：有本地缓存就用最新的
+        return S.keep;
+      })
+      .catch(() => { KEEP_P = null; return null; });
+  }
+  return KEEP_P;
+}
+
+// 把一份价格表合并进当前数据（桌面版主进程推来的，或手动刷新的结果）
+function applyPrices(p) {
+  if (!p || !p.price || !S.keep) return;
+  Object.assign(S.keep.price, p.price);
+  PRICE_AT = p.at || PRICE_AT;
+  if (S.view === "items") renderKeepView();
+}
+
+// 桌面版才有：读本地价格缓存 + 订阅主进程推送。网页版靠 cron 刷 keep.json，这里什么都不做。
+function loadLivePrices() {
+  if (!(window.atlas && typeof window.atlas.getPrices === "function")) return;
+  window.atlas.getPrices().then((p) => { if (p && p.at) applyPrices(p); }).catch(() => {});
+  if (typeof window.atlas.onPrices === "function") {
+    window.atlas.onPrices((p) => applyPrices(p));
+  }
+}
+
+function fmtAge(ts) {
+  if (!ts) return "随安装包";
+  const m = Math.floor((Date.now() - ts) / 60000);
+  if (m < 1) return "刚刚";
+  if (m < 60) return m + " 分钟前";
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + " 小时前";
+  return Math.floor(h / 24) + " 天前";
+}
+
+const KP = () => S.keep || { names: {}, price: {}, stations: {}, traders: {}, idx: { craftIn: new Map(), craftOut: new Map(), barterIn: new Map(), barterOut: new Map() } };
+const knm = (id) => ((KP().names || {})[id] || [id])[0];
+const kic = (id) => ((KP().names || {})[id] || [, ""])[1] || "";
+const kpr = (id) => (KP().price || {})[id] || [0, 0, 0, -1, 0];
+const kst = (id) => ((KP().stations || {})[id] || ["藏身处"])[0];
+const ksi = (id) => ((KP().stations || {})[id] || [, ""])[1] || "";
+// 商人叫法跟任务页头像条保持一致（英文全名截断成 "Mechan" 没人认）
+const KP_TRADER_CN = {
+  Prapor: "俄商", Therapist: "医生", Skier: "滑雪", Peacekeeper: "美商",
+  Mechanic: "机械师", Ragman: "布商", Jaeger: "猎人", Fence: "黑商",
+  Lightkeeper: "灯塔", Taran: "塔兰", Kerman: "克曼", Voevoda: "沃耶沃达",
+  幸存者: "幸存者", 无线电台: "无线电台", "BTR司机": "BTR", 竞技场裁判: "竞技场",
+};
+const ktr = (id) => (KP().traders || {})[id] || "商人";
+const ktrCn = (id) => KP_TRADER_CN[ktr(id)] || ktr(id);
+// 物品图标；没有就留一个灰占位块，别出现破图
+const kimg = (id, cls) => {
+  const ic = kic(id);
+  return ic ? `<img class="${cls || "kp-i"}" src="./${ic}" alt="" loading="lazy">`
+            : `<span class="${cls || "kp-i"} kp-i-ph"></span>`;
+};
+// 商人头像；加载失败退回首字母方块
+const kav = (id) => {
+  const nm = ktrCn(id);
+  return `<span class="kp-av" title="${esc(ktr(id))}"><i>${esc(nm.slice(0, 1))}</i>` +
+         `<img src="./traders/${id}.webp" alt="" onerror="this.remove()"></span>`;
+};
+// 设施图标
+const kstImg = (id) => {
+  const ic = ksi(id);
+  return ic ? `<img class="kp-i" src="./${ic}" alt="">` : "";
+};
+const fmtRub = (v) => (v ? v.toLocaleString() + " ₽" : "—");
+function fmtDur(s) {
+  if (!s) return "";
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  if (h && m) return `${h}小时${m}分`;
+  if (h) return `${h}小时`;
+  return `${m}分`;
+}
+
+// 和「用途总览」同一口径：已建等级及以下算完成，已完成任务不再计
+function keepNeed(id) {
+  const u = (S.itemUses || {})[id];
+  if (!u) return { hz: 0, tk: 0, hzTotal: 0, tkTotal: 0, hzLive: [], tkLive: [], hideout: [], tasks: [] };
+  const hz = S.hz || {}, done = S.done || new Set();
+  const isHzDone = (h) => ((hz[h.id] || {}).lv || 0) >= h.l;
+  const hzLive = u.hideout.filter((h) => !isHzDone(h));
+  const tkLive = u.tasks.filter((t) => !done.has(t.id));
+  return {
+    hz: hzLive.reduce((s, h) => s + (h.c || 0), 0),
+    tk: tkLive.reduce((s, t) => s + (t.c || 0), 0),
+    hzTotal: u.hideout.reduce((s, h) => s + (h.c || 0), 0),
+    tkTotal: u.tasks.reduce((s, t) => s + (t.c || 0), 0),
+    hzLive, tkLive, hideout: u.hideout, tasks: u.tasks,
+  };
+}
+
+function verdictOf(id) {
+  const n = keepNeed(id), idx = KP().idx;
+  const total = n.hz + n.tk;
+  const ci = (idx.craftIn.get(id) || []).length;
+  const co = (idx.craftOut.get(id) || []).length;
+  const bi = (idx.barterIn.get(id) || []).length;
+  const bo = (idx.barterOut.get(id) || []).length;
+  if (total > 0) {
+    const parts = [];
+    if (n.tk) parts.push(`任务还要 ${n.tk}`);
+    if (n.hz) parts.push(`藏身处还要 ${n.hz}`);
+    return { t: "建议留下", c: "keep", why: parts.join("，") + `（共 ${total} 个）` };
+  }
+  if (ci || bi) {
+    const w = [];
+    if (ci) w.push(`${ci} 条配方拿它当材料`);
+    if (bi) w.push(`${bi} 个商人兑换要它`);
+    return { t: "看你自己", c: "meh", why: "眼下不缺，但" + w.join("，") };
+  }
+  if (co || bo) {
+    const w = [];
+    if (co) w.push("藏身处能搓出来");
+    if (bo) w.push(`商人能换到（${bo} 处）`);
+    return { t: "看你自己", c: "meh", why: "眼下不缺，而且" + w.join("，") };
+  }
+  const p = kpr(id);
+  return { t: "可以卖掉", c: "sell", why: p[0]
+    ? `没有任务、藏身处、配方或兑换用途，跳蚤均价 ${fmtRub(p[0])}`
+    : "没有任何用途数据" };
+}
+
+function keepRow(id) {
+  const v = verdictOf(id), n = keepNeed(id), total = n.hz + n.tk;
+  const ic = kic(id);
+  return `<div class="kp-row" data-kp="${id}">
+    ${ic ? `<img src="./${ic}" alt="">` : '<span class="kp-noic"></span>'}
+    <b>${esc(knm(id))}</b>
+    <span class="kp-badge ${v.c}">${v.t}</span>
+    <span class="kp-need">${total ? "还需 " + total : ""}</span>
+    <span class="kp-arrow">▸</span></div>`;
+}
+
+function keepDetailHtml(id) {
+  const v = verdictOf(id), n = keepNeed(id), idx = KP().idx, p = kpr(id);
+  const ic = kic(id);
+  const wished = S.wish && S.wish["item:" + id];
+  const done = S.done || new Set(), hzS = S.hz || {};
+  const firmark = '<i class="fir">战局内</i>';
+
+  const sec = (title, cnt, body) =>
+    `<div class="kp-sec"><span>${title}</span>${cnt != null ? `<b>${cnt}</b>` : ""}</div>${body}`;
+
+  const taskRows = n.tasks.length
+    ? n.tasks.map((t) => `<div class="kp-li kp-task${done.has(t.id) ? " off" : ""}" data-task="${t.id}" title="点一下跳到这个任务">
+        <span class="kp-l">${t.tr ? kav(t.tr) : ""}<em>${esc(t.t)}</em></span>
+        <span class="kp-go">详情 ↗</span><b>×${t.c}</b></div>`).join("")
+    : '<div class="kp-li none">没有任务要它</div>';
+
+  const hzRows = n.hideout.length
+    ? n.hideout.map((h) => {
+        const built = ((hzS[h.id] || {}).lv || 0) >= h.l;
+        return `<div class="kp-li${built ? " off" : ""}"><span class="kp-l">${kstImg(h.id)}<em>${esc(h.s)} Lv.${h.l}</em></span><b>×${h.c}${h.fir ? firmark : ""}</b></div>`;
+      }).join("")
+    : '<div class="kp-li none">藏身处不需要它</div>';
+
+  const craftOut = idx.craftOut.get(id) || [];
+  const craftRows = craftOut.length
+    ? craftOut.map((c) => `<div class="kp-li"><span class="kp-l">${kstImg(c.st)}<em>${esc(kst(c.st))} Lv.${c.lv}</em><span class="kp-dim">· ${fmtDur(c.t)}</span></span><b>×${c.pc}</b></div>
+        <div class="kp-ing">${(c.ing || []).map((x) => `<span class="kp-mat">${kimg(x[0], "kp-it")}${esc(knm(x[0]))}${x[2] ? '<i class="kp-tool">工具</i>' : ""} ×${x[1]}</span>`).join("")}</div>`).join("")
+    : "";
+
+  const craftIn = idx.craftIn.get(id) || [];
+  const prodRows = craftIn.length
+    ? craftIn.map((c) => `<div class="kp-li"><span class="kp-l">${kstImg(c.st)}<em>${esc(kst(c.st))} Lv.${c.lv}</em><span class="kp-dim">→</span>${kimg(c.p)}<em>${esc(knm(c.p))} ×${c.pc}</em></span><b>用它 ×${((c.ing || []).find((x) => x[0] === id) || [, 1])[1]}</b></div>`).join("")
+    : "";
+
+  const barterOut = idx.barterOut.get(id) || [];
+  const barterIn = idx.barterIn.get(id) || [];
+  const buyRow = (b) => `<div class="kp-li"><span class="kp-l">${kav(b.tr)}<em>${esc(ktrCn(b.tr))} Lv.${b.lv}</em><span class="kp-dim">换</span>${kimg(b.off)}<em>${esc(knm(b.off))} ×${b.oc}</em></span></div>
+    <div class="kp-ing">${(b.req || []).map((x) => `<span class="kp-mat">${kimg(x[0], "kp-it")}${esc(knm(x[0]))} ×${x[1]}</span>`).join("")}</div>`;
+  const matRow = (b) => `<div class="kp-li"><span class="kp-l">${kav(b.tr)}<em>${esc(ktrCn(b.tr))} Lv.${b.lv}</em><span class="kp-dim">→</span>${kimg(b.off)}<em>${esc(knm(b.off))} ×${b.oc}</em></span><b>用它 ×${((b.req || []).find((x) => x[0] === id) || [, 1])[1]}</b></div>`;
+  const barterRows = [...barterOut.map(buyRow), ...barterIn.map(matRow)].join("");
+
+  return `<div class="kp-detail">
+    <button class="kp-back" id="kp-back">← 回到结果</button>
+    <div class="kp-top">
+      ${ic ? `<img class="kp-icon" src="./${ic}" alt="">` : ""}
+      <div class="kp-title"><b>${esc(knm(id))}</b><span class="kp-why">${v.why}</span></div>
+      <span class="kp-verdict ${v.c}">${v.t}</span>
+      <button class="iu-wish${wished ? " on" : ""}" data-kpwish="${id}" title="${wished ? "移出愿望单" : "加入愿望单"}">${wished ? "★" : "☆"}</button>
+    </div>
+    <div class="kp-age">
+      <span>跳蚤价 · 更新于 ${fmtAge(PRICE_AT)}${S.kpPriceErr ? ` · <i class="kp-err">${esc(S.kpPriceErr)}</i>` : ""}</span>
+      ${(window.atlas && typeof window.atlas.refreshPrices === "function")
+        ? `<button id="kp-refresh"${KPRICE_BUSY ? " disabled" : ""}>${KPRICE_BUSY ? "刷新中…" : "刷新价格"}</button>`
+        : ""}
+    </div>
+    <div class="kp-price">
+      <div><span>跳蚤均价</span><b>${fmtRub(p[0])}</b></div>
+      <div><span>最低挂单</span><b>${fmtRub(p[1])}</b></div>
+      <div><span>挂单数</span><b>${p[2] ? p[2].toLocaleString() : "—"}</b></div>
+      <div><span>等级门槛</span><b>${p[3] < 0 ? "—" : p[3] === 0 ? "不限" : "跳蚤 " + p[3] + " 级"}</b></div>
+      <div><span>手册基准</span><b>${fmtRub(p[4])}</b></div>
+    </div>
+    ${sec("任务需要", n.tkTotal ? n.tkTotal : 0, taskRows)}
+    ${sec("藏身处需要", n.hzTotal ? n.hzTotal : 0, hzRows)}
+    ${craftOut.length ? sec("可制作（能搓出来）", null, craftRows) : ""}
+    ${craftIn.length ? sec("可生产（拿它当材料）", null, prodRows) : ""}
+    ${barterRows ? sec("可兑换", null, barterRows) : ""}
+    <div class="kp-foot">任务和藏身处按你当前的进度算：已完成的任务、已建到的等级都不再计入。</div>
+  </div>`;
+}
+
+function renderKeepView() {
+  const box = document.getElementById("keep-body");
+  if (!box) return;
+  const inp = document.getElementById("items-q");
+  const kw = ((inp && inp.value) || "").trim().toLowerCase();
+  if (!S.keep) {
+    box.innerHTML = '<div class="iu-empty">正在载入价格与配方数据…</div>';
+    ensureKeep().then(() => renderKeepView());
+    return;
+  }
+  const detailId = S.kpDetail;
+  if (detailId) { box.innerHTML = keepDetailHtml(detailId); bindKeepDetail(box); return; }
+
+  let rows;
+  if (kw) {
+    const names = KP().names || {};
+    const hit = [];
+    for (const id in names) if ((names[id][0] || "").toLowerCase().includes(kw)) hit.push(id);
+    // 还需留的排前面，其次按需求数、价格
+    hit.sort((a, b) => {
+      const va = keepNeed(a), vb = keepNeed(b);
+      const na = va.hz + va.tk, nb = vb.hz + vb.tk;
+      if ((na === 0) !== (nb === 0)) return na === 0 ? 1 : -1;
+      if (na !== nb) return nb - na;
+      return (kpr(b)[0] || 0) - (kpr(a)[0] || 0);
+    });
+    rows = hit.slice(0, 60).map(keepRow).join("") ||
+      '<div class="iu-empty">没有匹配的物品</div>';
+    const stat = document.getElementById("items-stat");
+    if (stat) stat.textContent = `匹配 ${hit.length} 种${hit.length > 60 ? "（显示前 60）" : ""}`;
+  } else {
+    // 没输入就给「最该留的」：按还需数量排；货币不参与（卢布需求量上千万，纯噪音）
+    const MONEY = new Set(["卢布", "美元", "欧元"]);
+    const all = Object.keys(S.itemUses || {})
+      .filter((id) => !MONEY.has((S.itemUses[id] || {}).n))
+      .map((id) => ({ id, ...keepNeed(id) }));
+    all.sort((a, b) => (b.hz + b.tk) - (a.hz + a.tk));
+    rows = all.filter((x) => x.hz + x.tk > 0).slice(0, 40).map((x) => keepRow(x.id)).join("") ||
+      '<div class="iu-empty">你的仓库已经不需要留任何东西了</div>';
+    const stat = document.getElementById("items-stat");
+    if (stat) stat.textContent = "还没搜东西 · 下面是当前最该留的 40 种";
+  }
+  box.innerHTML = rows;
+
+  box.querySelectorAll(".kp-row").forEach((r) => {
+    r.onclick = () => { S.kpDetail = r.dataset.kp; renderKeepView(); };
+  });
+  box.querySelectorAll("[data-kpwish]").forEach(() => {});
+}
+
+function bindKeepDetail(box) {
+  const back = box.querySelector("#kp-back");
+  if (back) back.onclick = () => { S.kpDetail = null; renderKeepView(); };
+  const w = box.querySelector("[data-kpwish]");
+  if (w) w.onclick = (e) => {
+    e.stopPropagation();
+    toggleWish("item:" + w.dataset.kpwish, { k: "item", itemId: w.dataset.kpwish });
+    renderKeepView();
+  };
+  const rf = box.querySelector("#kp-refresh");
+  if (rf) rf.onclick = async (e) => {
+    e.stopPropagation();
+    if (KPRICE_BUSY) return;
+    KPRICE_BUSY = true; S.kpPriceErr = ""; renderKeepView();
+    try {
+      const r = await window.atlas.refreshPrices();
+      if (r && r.ok) applyPrices({ price: r.price, at: r.at });
+      else S.kpPriceErr = (r && r.error) || "刷新失败";
+    } catch (err) {
+      S.kpPriceErr = String((err && err.message) || err);
+    }
+    KPRICE_BUSY = false;
+    renderKeepView();
+  };
+  // 任务行：点一下跳到任务页并展开这个任务的详情
+  box.querySelectorAll(".kp-task").forEach((row) => {
+    row.onclick = () => {
+      const tid = row.dataset.task;
+      if (!tid) return;
+      S.kpDetail = null;                 // 返回物品页时停在结果列表，不用再看旧详情
+      setView("tasks");
+      setTimeout(() => {
+        try { showTaskDetail(tid); } catch (e) { /* 任务页没渲染好就算了，别弹错 */ }
+      }, 100);
+    };
+  });
+}
+
+// 子分类切换：用途总览 / 要不要留
+function renderIuView() {
+  const tab = S.iuTab || "uses";
+  const uses = document.getElementById("items-body");
+  const keep = document.getElementById("keep-body");
+  const chips = document.getElementById("items-chips");
+  const inp = document.getElementById("items-q");
+  const title = document.querySelector("#items-view .iu-head h2");
+  const sub = document.querySelector("#items-view .iu-head p");
+  const tabs = document.getElementById("iu-tabs");
+  if (tabs && !tabs.dataset.bound) {
+    tabs.dataset.bound = "1";
+    tabs.querySelectorAll("button").forEach((b) => {
+      b.onclick = () => {
+        S.iuTab = b.dataset.tab;
+        S.kpDetail = null;
+        if (inp) inp.value = "";
+        renderIuView();
+      };
+    });
+  }
+  if (tabs) tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  const isKeep = tab === "keep";
+  if (uses) uses.classList.toggle("hidden", isKeep);
+  if (keep) keep.classList.toggle("hidden", !isKeep);
+  if (chips) chips.classList.toggle("hidden", isKeep);
+  if (inp) inp.placeholder = isKeep
+    ? "搜一个刚捡到的物品，例如：电线 / 螺栓 / 显卡…"
+    : "搜索物品名，例如：电源线 / 螺栓 / 6L31…";
+  if (title) title.textContent = isKeep ? "要不要留" : "物品用途";
+  if (sub) sub.textContent = isKeep
+    ? "捡到不知道有没有用？查任务、藏身处、生产与兑换，再决定留还是卖"
+    : "搜一件东西，看它是哪个设施升级的材料、又被哪些任务要";
+  if (isKeep) {
+    if (inp && !inp.dataset.kpBound) {
+      inp.dataset.kpBound = "1";
+    }
+    renderKeepView();
+  } else {
+    renderItemsView();
+  }
+}
+
+window.renderIuView = renderIuView;
 window.renderItemsView = renderItemsView;
 
 window.openMapByName = (name) => {

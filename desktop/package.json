@@ -1,6 +1,6 @@
 {
   "name": "tarkov-atlas",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "TarkovAtlas - 塔科夫地图与任务追踪（桌面版，支持截图自动定位）",
   "main": "main.js",
   "author": "TarkovAtlas contributors",
