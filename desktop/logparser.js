@@ -27,6 +27,7 @@ const MAP_ALIAS = {
   laboratory: "the-lab",
   lighthouse: "lighthouse",
   tarkovstreets: "streets-of-tarkov",
+  city: "streets-of-tarkov",       // 街区的 scene preset 叫 city，不是 tarkovstreets
   sandbox: "ground-zero",
   sandbox_high: "ground-zero-21",
   labyrinth: "the-labyrinth",
@@ -70,26 +71,33 @@ function lineTs(s, at) {
 }
 
 /* 从 application 日志文本里取「最后一次进图」记录。
- * 两种写法（新版都写，任取其一）：
+ * 三种写法（越靠后越权威）：
+ *   TRACE-NetworkGameCreate ... Location:TarkovStreets, ...  ← 真值来源，优先
  *   [Transit] Flag:Common, RaidId:..., Count:0, Locations:bigmap ->
  *   scene preset path:maps/customs_preset.bundle rcid:bigmap.scenespreset.asset
  * 返回 { raw, norm, ts }，认不出返回 null。 */
 function parseMapName(text) {
   const s = String(text || "");
   let best = null, bestAt = -1;
-  const consider = (raw, at) => {
-    if (at < bestAt) return;
+  const consider = (raw, at, weight) => {
     const key = String(raw || "").toLowerCase().trim();
     const norm = NORMS.has(key) ? key : MAP_ALIAS[key];
     if (!norm) return;
-    bestAt = at;
+    // Location: 行最可靠；同权重下取靠后的那一处
+    const w = weight * 1e12 + at;
+    if (w < bestAt) return;
+    bestAt = w;
     best = { raw, norm, ts: lineTs(s, at) };
   };
   let m;
+  // TRACE-NetworkGameCreate 里的 Location: —— 街区这类图没有 [Transit] Locations 行，
+  // preset 名又叫 city，只有这条能认出来
+  const re0 = /NetworkGameCreate[^\r\n]*?Location:\s*([A-Za-z0-9_]+)/g;
+  while ((m = re0.exec(s))) consider(m[1], m.index, 3);
   const re1 = /\[Transit\][^\r\n]*?Locations:\s*([A-Za-z0-9_]+)/g;
-  while ((m = re1.exec(s))) consider(m[1], m.index);
+  while ((m = re1.exec(s))) consider(m[1], m.index, 2);
   const re2 = /maps\/([A-Za-z0-9_]+?)_preset\.bundle/gi;
-  while ((m = re2.exec(s))) consider(m[1], m.index);
+  while ((m = re2.exec(s))) consider(m[1], m.index, 1);
   return best;
 }
 
