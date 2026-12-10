@@ -23,6 +23,7 @@ const MAP_ALIAS = {
   woods: "woods",
   shoreline: "shoreline",
   interchange: "interchange",
+  shopping_mall: "interchange",  // 立交桥的 scene preset 叫 shopping_mall
   rezervbase: "reserve",
   laboratory: "the-lab",
   lighthouse: "lighthouse",
@@ -78,15 +79,18 @@ function lineTs(s, at) {
  * 返回 { raw, norm, ts }，认不出返回 null。 */
 function parseMapName(text) {
   const s = String(text || "");
-  let best = null, bestAt = -1;
+  let best = null, bestAt = -1, bestWeight = -1;
   const consider = (raw, at, weight) => {
     const key = String(raw || "").toLowerCase().trim();
     const norm = NORMS.has(key) ? key : MAP_ALIAS[key];
     if (!norm) return;
-    // Location: 行最可靠；同权重下取靠后的那一处
-    const w = weight * 1e12 + at;
-    if (w < bestAt) return;
-    bestAt = w;
+    // 以日志位置为主：后写的才是当前这一局。
+    // 权重只在同一位置（同一条日志）里决定取舍——绝不能拿权重盖过时间，
+    // 否则「同一个 application log 里先玩街区、后进立交桥」时，旧的
+    // Location 行会压住新的 [Transit] Locations 行，地图永远停在上一张。
+    if (at < bestAt || (at === bestAt && weight <= bestWeight)) return;
+    bestAt = at;
+    bestWeight = weight;
     best = { raw, norm, ts: lineTs(s, at) };
   };
   let m;
