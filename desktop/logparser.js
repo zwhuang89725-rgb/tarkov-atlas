@@ -98,8 +98,13 @@ function parseMapName(text) {
   // preset 名又叫 city，只有这条能认出来
   const re0 = /NetworkGameCreate[^\r\n]*?Location:\s*([A-Za-z0-9_]+)/g;
   while ((m = re0.exec(s))) consider(m[1], m.index, 3);
-  const re1 = /\[Transit\][^\r\n]*?Locations:\s*([A-Za-z0-9_]+)/g;
-  while ((m = re1.exec(s))) consider(m[1], m.index, 2);
+  // [Transit] 的 Locations 可能是「转移链」：Locations:bigmap -> Shoreline ->
+  // Count:1 的跨图转移就是这种写法，目标图在链尾，只抓第一个词会把地图判成出发点。
+  const re1 = /\[Transit\][^\r\n]*?Locations:\s*([A-Za-z0-9_ \t>-]+)/g;
+  while ((m = re1.exec(s))) {
+    const legs = m[1].split("->").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_]+$/.test(x));
+    if (legs.length) consider(legs[legs.length - 1], m.index, 2);
+  }
   const re2 = /maps\/([A-Za-z0-9_]+?)_preset\.bundle/gi;
   while ((m = re2.exec(s))) consider(m[1], m.index, 1);
   return best;
