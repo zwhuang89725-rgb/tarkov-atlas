@@ -159,6 +159,8 @@ async function boot() {
   renderTraderFilter();
   updatePinScopeUI();
   bindUI();
+  // 窗口尺寸变化 / 图层卡折叠后，展开的任务列表要重新算可用高度
+  window.addEventListener("resize", () => { if (liveExpanded()) fitLiveListHeight(); });
   bindWishEvents();
   renderWishCard();
   syncFilterChips();
@@ -227,6 +229,16 @@ function renderMapList() {
 }
 
 /* ---------------- 左上：本图进行中 ---------------- */
+const LIVE_EXPAND_KEY = "atlas_live_expand_v1";
+
+function liveExpanded() {
+  try { return localStorage.getItem(LIVE_EXPAND_KEY) === "1"; } catch { return false; }
+}
+
+function setLiveExpanded(on) {
+  try { localStorage.setItem(LIVE_EXPAND_KEY, on ? "1" : "0"); } catch {}
+}
+
 function renderLiveCard() {
   const box = document.getElementById("live-list");
   const cnt = document.getElementById("live-count");
@@ -237,10 +249,14 @@ function renderLiveCard() {
     .filter((t) => S.active.has(t.id) && !S.done.has(t.id) && onMap(t, cur))
     .sort((a, b) => (b.k - a.k) || (a.lv - b.lv) || a.n.localeCompare(b.n, "zh"));
   if (cnt) cnt.textContent = list.length ? list.length : "";
+  const expanded = list.length > 3 && liveExpanded();
   if (!list.length) {
+    box.classList.remove("scroll");
     box.innerHTML = '<div class="empty">本图没有进行中的任务<br><span style="font-size:11px">去「任务」里挑要做的</span></div>';
   } else {
-    box.innerHTML = list.slice(0, 3).map((t) => {
+    box.classList.toggle("scroll", expanded);
+    const rows = expanded ? list : list.slice(0, 3);
+    box.innerHTML = rows.map((t) => {
       const n = taskPts(t, cur).length;
       // 有归属但没坐标：照常列出（用户要能看到「本图有这个任务」），只标注没点位
       return `
@@ -257,7 +273,41 @@ function renderLiveCard() {
       };
     });
   }
-  if (more) more.textContent = list.length > 3 ? `+ 本图还有 ${list.length - 3} 个进行中` : "";
+  // 展开/收起按钮：只有超过 3 条才有意义
+  if (more) {
+    if (list.length > 3) {
+      more.hidden = false;
+      more.textContent = expanded ? "收起 ▴" : `展开全部 ${list.length} 个 ▾`;
+      more.setAttribute("aria-expanded", expanded ? "true" : "false");
+      more.onclick = (e) => {
+        e.stopPropagation();
+        setLiveExpanded(!expanded);
+        renderLiveCard();
+      };
+    } else {
+      more.hidden = true;
+      more.onclick = null;
+    }
+  }
+  if (expanded) requestAnimationFrame(fitLiveListHeight);
+  else box.style.maxHeight = "";
+}
+
+/* 展开时按「左下角图层卡的上沿」算列表可用高度：
+ * 两个卡片同 left，展开太长会被图层卡盖住（z-index 相同、图层卡在 DOM 后面），
+ * 固定 vh 高度在 720p 上必重叠，所以按实际位置算。 */
+function fitLiveListHeight() {
+  const box = document.getElementById("live-list");
+  const card = document.getElementById("live-card");
+  const more = document.getElementById("live-more");
+  if (!box || !card || !box.classList.contains("scroll")) return;
+  const layers = document.querySelector(".layers");
+  const limit = (layers ? layers.getBoundingClientRect().top : window.innerHeight - 16) - 10;
+  const head = card.querySelector(".live-h");
+  const headH = head ? head.getBoundingClientRect().height : 32;
+  const btnH = more && !more.hidden ? more.getBoundingClientRect().height + 8 : 0;
+  const avail = limit - card.getBoundingClientRect().top - headH - btnH - 22;
+  box.style.maxHeight = Math.max(120, Math.min(360, Math.round(avail))) + "px";
 }
 
 /* ---------------- 地图弹层 / 抽屉 ---------------- */
@@ -1945,6 +1995,7 @@ function bindUI() {
       applyFold(card, on);
       folds[key] = on ? 1 : 0;
       try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch {}
+      if (liveExpanded()) requestAnimationFrame(fitLiveListHeight);
     };
   });
 
