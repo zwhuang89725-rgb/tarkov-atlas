@@ -809,7 +809,7 @@ async function drawAll() {
       const fn = floorNumOf(S.floor);
       const shown = pts.filter((p) => String(p.f) === fn);
       S.counts.dolls = shown.length;
-      shown.forEach((p) => add(p.x, p.z, "doll.png", 15,
+      shown.forEach((p) => add(p.x, p.z, "doll.png", 24,
         "玩偶刷新点 · " + (String(p.f) === "-1" ? "地下" : p.f + " 层")));
     }
   }
