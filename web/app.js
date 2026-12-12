@@ -52,7 +52,7 @@ const S = {
     "c_保险箱": false, "c_夹克衫": false, "c_机箱": false, "c_尸体": false, "c_抽屉": false,
     "c_旅行包": false, "c_彩蛋点": false, "c_医疗物资": false, "c_物资箱": false,
     "c_工具箱": false, "c_收银机": false, "c_手雷箱": false, "c_武器箱": false, "c_其他": false,
-    switches: false, stationary: false, loose: false, season: false,
+    switches: false, stationary: false, loose: false, season: false, dolls: true,
   },
   counts: {},
   floor: 0,
@@ -115,6 +115,9 @@ const LAYERS = [
     { k: "c_手雷箱", label: "手雷箱", icon: "container_grenade-box.png" },
     { k: "c_武器箱", label: "武器箱", icon: "container_weapon-box.png" },
     { k: "c_其他", label: "其他容器", icon: "container_crate.png" },
+  ]},
+  { g: "特殊刷点", items: [
+    { k: "dolls", label: "玩偶刷点", icon: "doll.png" },
   ]},
   { g: "赛季文件", items: [
     { k: "season", label: "赛季文件刷点", icon: "season_file.png" },
@@ -681,6 +684,26 @@ function seasonIcon(name) {
   return "season_file.png";
 }
 
+/* 当前楼层索引 → 楼层号字符串（与 eftarkov 的 floor_key 对齐：-1 地下、1 起往上）
+ * Atlas 的 floorList 有的用 ground_level/first_floor，有的用「2F/3层」，中文 label 最可靠。 */
+function floorNumOf(i) {
+  const f = (S.floorList || [])[i];
+  if (!f) return "1";
+  const lab = String(f.label || "");
+  const id = String(f.id || "");
+  const all = (lab + " " + id).toLowerCase();
+  if (/地下|underground|basement|bunker|tunnel/.test(all)) {
+    const m = all.match(/(\d+)/);
+    return m ? "-" + m[1] : "-1";
+  }
+  if (/地面|底层|ground/.test(all)) return "1";
+  const zh = lab.match(/(\d+)/);
+  if (zh) return zh[1];
+  const en = { first: 2, second: 3, third: 4, fourth: 5, fifth: 6, sixth: 7 };
+  for (const [k, v] of Object.entries(en)) if (all.includes(k)) return String(v);
+  return "1";
+}
+
 async function drawAll() {
   if (!S.map || !S.markerLayer) return;
   S.markerLayer.clearLayers();
@@ -776,6 +799,20 @@ async function drawAll() {
     S.counts.season = (S.counts.season || 0) + 1;
     add(p.x, p.z, seasonIcon(p.n), 18, "赛季文件 · " + (p.n || "文档"));
   });
+
+  // 玩偶刷点：来自 eftarkov 的地图数据，已用任务点配准到游戏坐标（误差 <1 米）
+  // 所有刷点共用一份玩偶池（Scav / 猫 / 政客 / Mastichin / Elvisvista / Fence / Ragman / 裁判 / BTR）
+  if (S.layers.dolls) {
+    const all = S.dolls || (S.dolls = await fetch("./data/dolls.json").then((r) => r.json()).catch(() => null));
+    const pts = (all && all[S.current.norm]) || [];
+    if (pts.length) {
+      const fn = floorNumOf(S.floor);
+      const shown = pts.filter((p) => String(p.f) === fn);
+      S.counts.dolls = shown.length;
+      shown.forEach((p) => add(p.x, p.z, "doll.png", 15,
+        "玩偶刷新点 · " + (String(p.f) === "-1" ? "地下" : p.f + " 层")));
+    }
+  }
 
   (mk.loose || []).forEach((l) => {
     if (!S.layers.loose) return;
@@ -1755,7 +1792,7 @@ async function focusTask(id) {
 function renderLegend() {
   const el = document.getElementById("legend");
   if (!el) return;
-  el.innerHTML = [["#c8aa64", "Kappa 任务"], ["#4ec9e0", "任务点位"], ["#5a636c", "已完成"]]
+  el.innerHTML = [["#c8aa64", "Kappa 任务"], ["#4ec9e0", "任务点位"], ["#5a636c", "已完成"], ["#f59e0b", "玩偶刷点"]]
     .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
 }
 
