@@ -402,6 +402,10 @@ function renderStoryView() {
             + '<div class="box">✓</div>'
             + '<div class="idx">' + s.i + '</div>'
             + '<div class="t">' + esc(s.t)
+            + (s.keys && s.keys.length
+                ? '<img class="ktag" src="./icons/key.png" alt="需钥匙" title="需要钥匙：'
+                  + esc(s.keys.map((k) => k.n).join("、")) + '">'
+                : "")
             + (n ? '<span class="tag" data-oid="' + s.oid + '">地图</span>' : "")
             + '</div></div>';
         }).join("") : '<div class="sl-empty">这条剧情线的步骤都勾完了</div>');
@@ -929,7 +933,8 @@ async function drawAll() {
       const shown = pts.filter((p) => String(p.f) === fn);
       S.counts.storyPins = shown.length;
       shown.forEach((p) => add(p.x, p.z, "story_pin.png", 20,
-        "剧情 · " + (p.slName || "") + "｜" + (p.t || "")));
+        "剧情 · " + (p.slName || "") + "｜" + (p.t || "")
+        + (p.keys && p.keys.length ? "（需钥匙：" + p.keys.map((k) => k.n).join("、") + "）" : "")));
     }
   }
 

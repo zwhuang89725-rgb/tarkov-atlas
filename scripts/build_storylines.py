@@ -63,7 +63,22 @@ def parse_steps(html):
     return sorted(objs.values(), key=lambda s: s["i"])
 
 
+def load_key_names():
+    p = os.path.join(ROOT, "web", "data", "keep.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            names = json.load(f).get("names") or {}
+        return {k: v[0] for k, v in names.items() if isinstance(v, list) and v}
+    except Exception:
+        return {}
+
+
+KEY_NAMES = {}
+
+
 def main():
+    global KEY_NAMES
+    KEY_NAMES = load_key_names()
     lines = []
     for name, sid in STORYLINES:
         html = fetch(f"https://www.eftarkov.com/storyline/{sid}")
@@ -89,16 +104,32 @@ def main():
             px, py = float(mk["x"]), float(mk["y"])
             x = M[0][0] * px + M[0][1] * py + M[2][0]
             z = M[1][0] * px + M[1][1] * py + M[2][1]
-            arr.append({
+            rec = {
                 "x": round(x, 1), "z": round(z, 1), "f": str(mk["floor_key"]),
                 "sl": sr.get("storyline_id"), "slName": sr.get("storyline_title"),
                 "oid": sr.get("objective_id") or sr.get("unlock_id"),
                 "t": sr.get("objective_title") or sr.get("unlock_title") or mk.get("title"),
                 "rel": sr.get("relation_type"),
-            })
+            }
+            # 需要钥匙的步骤：required_keys 是物品 id 数组，中文名从 keep.json 的 names 查
+            ks = json.loads(sr.get("required_keys") or "[]")
+            if ks:
+                rec["keys"] = [{"id": k, "n": KEY_NAMES.get(k, "钥匙 " + k[:6])} for k in ks]
+            arr.append(rec)
         if arr:
             points[norm] = arr
         print(f"{norm:18} 剧情点 {len(arr):3}")
+
+    # 步骤回填「需要钥匙」：同一 objective 可能挂在多个地图点位上
+    oid_keys = {}
+    for arr in points.values():
+        for pt in arr:
+            if pt.get("keys") and pt.get("oid"):
+                oid_keys.setdefault(pt["oid"], pt["keys"])
+    for L in lines:
+        for s in L["steps"]:
+            if s["oid"] in oid_keys:
+                s["keys"] = oid_keys[s["oid"]]
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
