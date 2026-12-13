@@ -20,6 +20,11 @@ const S = {
   markerLayer: null, zoneLayer: null, hlLayer: null,
   done: new Set(JSON.parse(localStorage.getItem(STORE_KEY) || "[]")),
   active: new Set(JSON.parse(localStorage.getItem(ACTIVE_KEY) || "[]")),
+  // 剧情：勾选状态、当前剧情线、是否隐藏已完成
+  slDone: new Set(JSON.parse(localStorage.getItem("atlas_story_done_v1") || "[]")),
+  slId: localStorage.getItem("atlas_story_line_v1") || null,
+  slHideDone: localStorage.getItem("atlas_story_hidedone_v1") === "1",
+  story: null,
   pinScope: localStorage.getItem(PIN_SCOPE_KEY) || "active",
   view: "map",                       // map | hideout
   hideout: [],                       // 藏身处设施（build.py 编译）
@@ -47,7 +52,7 @@ const S = {
   layers: {
     extractPmc: true, extractScav: true, extractShared: true, extractTransit: true, btrStops: true,
     spawnPmc: false, spawnScav: false, spawnBoss: false, spawnCultist: false,
-    taskPins: true, locks: true, hazards: true, landmarks: true,
+    taskPins: true, storyPins: true, locks: true, hazards: true, landmarks: true,
     // 容器按组分；默认全关，避免一开就几百个图标
     "c_保险箱": false, "c_夹克衫": false, "c_机箱": false, "c_尸体": false, "c_抽屉": false,
     "c_旅行包": false, "c_彩蛋点": false, "c_医疗物资": false, "c_物资箱": false,
@@ -98,6 +103,7 @@ const LAYERS = [
   ]},
   { g: "任务", items: [
     { k: "taskPins", label: "任务标点", icon: "quest_objective.png" },
+    { k: "storyPins", label: "剧情点位", icon: "story_pin.png" },
     { k: "landmarks", label: "中文地名", icon: null },
   ]},
   { g: "战利品容器", items: [
@@ -311,6 +317,120 @@ function fitLiveListHeight() {
   const btnH = more && !more.hidden ? more.getBoundingClientRect().height + 8 : 0;
   const avail = limit - card.getBoundingClientRect().top - headH - btnH - 22;
   box.style.maxHeight = Math.max(120, Math.min(360, Math.round(avail))) + "px";
+}
+
+
+/* ---------------- 剧情页 ---------------- */
+const SL_DONE_KEY = "atlas_story_done_v1";
+const SL_LINE_KEY = "atlas_story_line_v1";
+const SL_HIDE_KEY = "atlas_story_hidedone_v1";
+
+function saveSlDone() {
+  try { localStorage.setItem(SL_DONE_KEY, JSON.stringify([...S.slDone])); } catch {}
+}
+
+function ensureStory() {
+  if (S.story) return Promise.resolve(S.story);
+  return fetch("./data/storylines.json").then((r) => r.json())
+    .then((d) => { S.story = d; return d; })
+    .catch(() => { S.story = { lines: [], points: {} }; return S.story; });
+}
+
+/* 某个剧情步骤对应的地图点位（可能跨多张图） */
+function storyPtsOf(oid) {
+  const pts = (S.story && S.story.points) || {};
+  const out = [];
+  Object.keys(pts).forEach((norm) => {
+    (pts[norm] || []).forEach((p) => { if (p.oid === oid) out.push(Object.assign({ norm }, p)); });
+  });
+  return out;
+}
+
+function renderStoryView() {
+  ensureStory().then(() => {
+    const lines = (S.story && S.story.lines) || [];
+    const listEl = document.getElementById("sl-lines");
+    const bodyEl = document.getElementById("sl-body");
+    const statsEl = document.getElementById("sl-stats");
+    const hideBtn = document.getElementById("sl-hidedone");
+    if (!listEl || !bodyEl) return;
+    if (!lines.length) {
+      listEl.innerHTML = '<div class="sl-empty">剧情数据载入失败</div>';
+      bodyEl.innerHTML = "";
+      return;
+    }
+    if (!S.slId || !lines.some((l) => l.id === S.slId)) S.slId = lines[0].id;
+    if (hideBtn) {
+      hideBtn.classList.toggle("on", S.slHideDone);
+      hideBtn.onclick = () => {
+        S.slHideDone = !S.slHideDone;
+        try { localStorage.setItem(SL_HIDE_KEY, S.slHideDone ? "1" : "0"); } catch {}
+        renderStoryView();
+      };
+    }
+    const totalAll = lines.reduce((a, l) => a + l.steps.length, 0);
+    const doneAll = lines.reduce((a, l) => a + l.steps.filter((s) => S.slDone.has(s.oid)).length, 0);
+    if (statsEl) statsEl.innerHTML = "全部 <b>" + doneAll + "</b>/<b>" + totalAll + "</b> 步完成";
+
+    listEl.innerHTML = lines.map((l) => {
+      const n = l.steps.length;
+      const dn = l.steps.filter((s) => S.slDone.has(s.oid)).length;
+      const pct = n ? Math.round((dn / n) * 100) : 0;
+      return '<div class="sl-line' + (l.id === S.slId ? " on" : "") + '" data-id="' + l.id + '">'
+        + '<div class="n">' + esc(l.name) + (n && dn === n ? ' <span class="tv-k">完成</span>' : "") + '</div>'
+        + '<div class="m"><span>' + dn + "/" + n + ' 步</span><span>' + pct + '%</span></div>'
+        + '<div class="sl-bar"><i style="width:' + pct + '%"></i></div></div>';
+    }).join("");
+    listEl.querySelectorAll(".sl-line").forEach((el) => {
+      el.onclick = () => {
+        S.slId = el.dataset.id;
+        try { localStorage.setItem(SL_LINE_KEY, S.slId); } catch {}
+        renderStoryView();
+      };
+    });
+
+    const line = lines.find((l) => l.id === S.slId);
+    const steps = line ? line.steps : [];
+    const dn = steps.filter((s) => S.slDone.has(s.oid)).length;
+    const shown = S.slHideDone ? steps.filter((s) => !S.slDone.has(s.oid)) : steps;
+    bodyEl.innerHTML = '<div class="sl-head"><h2>' + esc(line ? line.name : "") + '</h2>'
+      + '<span class="muted">' + dn + "/" + steps.length + ' 步完成</span></div>'
+      + (shown.length ? shown.map((s) => {
+          const done = S.slDone.has(s.oid);
+          const n = storyPtsOf(s.oid).length;
+          return '<div class="sl-step' + (done ? " done" : "") + '" data-oid="' + s.oid + '">'
+            + '<div class="box">✓</div>'
+            + '<div class="idx">' + s.i + '</div>'
+            + '<div class="t">' + esc(s.t)
+            + (n ? '<span class="tag" data-oid="' + s.oid + '">地图</span>' : "")
+            + '</div></div>';
+        }).join("") : '<div class="sl-empty">这条剧情线的步骤都勾完了</div>');
+
+    bodyEl.querySelectorAll(".sl-step").forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target && e.target.classList && e.target.classList.contains("tag")) return;
+        const oid = el.dataset.oid;
+        if (S.slDone.has(oid)) S.slDone.delete(oid); else S.slDone.add(oid);
+        saveSlDone();
+        renderStoryView();
+      };
+    });
+    bodyEl.querySelectorAll(".tag").forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const pts = storyPtsOf(el.dataset.oid);
+        if (!pts.length) return;
+        const pt = pts[0];
+        const m = S.maps.find((x) => x.norm === pt.norm);
+        setView("map");
+        if (m) openMap(m);
+        setTimeout(() => {
+          if (S.map) S.map.flyTo(ll(pt.x, pt.z), 4, { duration: 0.5 });
+        }, 300);
+        tip("剧情点位：" + (pt.slName || "") + " · " + (pt.t || ""));
+      };
+    });
+  });
 }
 
 /* ---------------- 地图弹层 / 抽屉 ---------------- */
@@ -799,6 +919,19 @@ async function drawAll() {
     S.counts.season = (S.counts.season || 0) + 1;
     add(p.x, p.z, seasonIcon(p.n), 18, "赛季文件 · " + (p.n || "文档"));
   });
+
+  // 剧情点位：紫色菱形，和任务标点（青色圆形）区分；只显示当前楼层
+  if (S.layers.storyPins) {
+    const st = S.story || (S.story = await fetch("./data/storylines.json").then((r) => r.json()).catch(() => null));
+    const pts = (st && st.points && st.points[S.current.norm]) || [];
+    if (pts.length) {
+      const fn = floorNumOf(S.floor);
+      const shown = pts.filter((p) => String(p.f) === fn);
+      S.counts.storyPins = shown.length;
+      shown.forEach((p) => add(p.x, p.z, "story_pin.png", 20,
+        "剧情 · " + (p.slName || "") + "｜" + (p.t || "")));
+    }
+  }
 
   // 玩偶刷点：来自 eftarkov 的地图数据，已用任务点配准到游戏坐标（误差 <1 米）
   // 所有刷点共用一份玩偶池（Scav / 猫 / 政客 / Mastichin / Elvisvista / Fence / Ragman / 裁判 / BTR）
@@ -1431,10 +1564,12 @@ function setView(v) {
   const tv = document.getElementById("tasks-view");
   const gv = document.getElementById("goon-view");
   const iv = document.getElementById("items-view");
+  const sv = document.getElementById("story-view");
   if (hz) hz.classList.toggle("hidden", v !== "hideout");
   if (tv) tv.classList.toggle("hidden", v !== "tasks");
   if (gv) gv.classList.toggle("hidden", v !== "goon");
   if (iv) iv.classList.toggle("hidden", v !== "items");
+  if (sv) sv.classList.toggle("hidden", v !== "story");
 
   // 非地图视图时，把 #map 整块从 DOM 里摘掉：
   // 只靠 CSS 隐藏（visibility/display）时 Leaflet 的合成层仍可能在上层留下旧画面重影，
@@ -1457,6 +1592,7 @@ function setView(v) {
   else if (v === "tasks") { renderTraderBar(); renderTasksView(); }
   else if (v === "goon") renderGoonPage();
   else if (v === "items") renderIuView();
+  else if (v === "story") renderStoryView();
   else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
   if (v === "map") renderWishCard();   // 回地图页时按最新进度刷一遍愿望单
   updateProgress();
@@ -1792,7 +1928,7 @@ async function focusTask(id) {
 function renderLegend() {
   const el = document.getElementById("legend");
   if (!el) return;
-  el.innerHTML = [["#c8aa64", "Kappa 任务"], ["#4ec9e0", "任务点位"], ["#5a636c", "已完成"], ["#f59e0b", "玩偶刷点"]]
+  el.innerHTML = [["#c8aa64", "Kappa 任务"], ["#4ec9e0", "任务点位"], ["#5a636c", "已完成"], ["#f59e0b", "玩偶刷点"], ["#b284ff", "剧情点位"]]
     .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
 }
 

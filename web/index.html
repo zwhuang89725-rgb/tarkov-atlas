@@ -29,6 +29,7 @@
   <div class="viewtabs">
     <button data-view="map" class="on">地图</button>
     <button data-view="tasks">任务</button>
+    <button data-view="story">剧情</button>
     <button data-view="hideout">藏身处</button>
     <button data-view="goon">三狗追踪</button>
     <button data-view="items">物品</button>
@@ -182,7 +183,20 @@
   </div>
 </section>
 
-<!-- ============ 藏身处（局外） ============ -->
+<!-- ============ 剧情 ============ -->
+<section id="story-view" class="story-view hidden">
+  <div class="tv-toolbar glass">
+    <div class="tv-title">剧情</div>
+    <div class="tv-stats" id="sl-stats"></div>
+    <div class="spacer"></div>
+    <button class="chip" id="sl-hidedone">隐藏已完成</button>
+  </div>
+  <div class="sl-split">
+    <aside class="sl-lines" id="sl-lines"></aside>
+    <div class="sl-body" id="sl-body"></div>
+  </div>
+</section>
+
 <section id="hideout-view" class="hideout-view hidden">
   <div class="hz-toolbar glass">
     <div class="hz-title">藏身处建造</div>
