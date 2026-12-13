@@ -991,3 +991,8 @@ body[data-view="story"] #wish-card{display:none !important}
 .sl-unlock ul{margin:0;padding-left:16px}
 .sl-unlock li{font-size:12px;line-height:1.65;color:#c6d2db}
 .sl-unlock li+li{margin-top:3px}
+
+/* 解锁方式里的地图跳转标签 */
+.sl-unlock li .tag{display:inline-block;font-size:9.5px;padding:1px 6px;border-radius:4px;margin-left:7px;
+  background:rgba(178,132,255,.18);color:#c9b0ff;cursor:pointer;white-space:nowrap;line-height:1.5}
+.sl-unlock li .tag:hover{background:rgba(178,132,255,.36);color:#fff}

@@ -401,9 +401,14 @@ function renderStoryView() {
       ? '<div class="sl-unlock">'
         + '<div class="sl-unlock-h"><span>解锁方式</span>'
         + (unl.any ? '<em>满足任一即可</em>' : '')
-        + (unl.count > unl.items.length ? '<em>共 ' + unl.count + ' 种</em>' : '')
         + '</div><ul>'
-        + unl.items.map((t) => '<li>' + esc(t) + '</li>').join("")
+        + unl.items.map((u) => {
+            const o = (typeof u === "string") ? { t: u } : u;
+            return '<li>' + esc(o.t)
+              + (o.norm ? '<span class="tag utag" data-norm="' + o.norm + '" data-x="' + o.x
+                  + '" data-z="' + o.z + '">地图</span>' : "")
+              + '</li>';
+          }).join("")
         + '</ul></div>'
       : '';
     bodyEl.innerHTML = '<div class="sl-head">'
@@ -435,9 +440,22 @@ function renderStoryView() {
         renderStoryView();
       };
     });
+    // 解锁方式里的地图跳转（用 addEventListener：后面的 .tag 绑定会覆盖 onclick）
+    bodyEl.querySelectorAll(".sl-unlock .utag").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const norm = el.dataset.norm, mx = +el.dataset.x, mz = +el.dataset.z;
+        const m = S.maps.find((x) => x.norm === norm);
+        setView("map");
+        if (m) openMap(m);
+        setTimeout(() => { if (S.map) S.map.flyTo(ll(mx, mz), 4, { duration: 0.5 }); }, 300);
+        tip("解锁地点：" + (m ? m.name : norm));
+      });
+    });
     bodyEl.querySelectorAll(".tag").forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
+        if (el.classList.contains("utag")) return;
         const pts = storyPtsOf(el.dataset.oid);
         if (!pts.length) return;
         const pt = pts[0];
