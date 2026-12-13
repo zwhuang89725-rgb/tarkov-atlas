@@ -131,6 +131,23 @@ def main():
             if s["oid"] in oid_keys:
                 s["keys"] = oid_keys[s["oid"]]
 
+    # 封面图标：每条剧情线的 /uploads/storyline/<id>.webp（约 3-4KB，直接当图标用）
+    cover_dir = os.path.join(ROOT, "web", "storylines")
+    os.makedirs(cover_dir, exist_ok=True)
+    for name, sid in STORYLINES:
+        dst = os.path.join(cover_dir, sid + ".webp")
+        if os.path.exists(dst):
+            continue
+        try:
+            req = urllib.request.Request(
+                "https://www.eftarkov.com/uploads/storyline/" + sid + ".webp",
+                headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=60) as r, open(dst, "wb") as f:
+                f.write(r.read())
+            print("cover", name)
+        except Exception as e:
+            print("cover fail", name, e, file=sys.stderr)
+
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump({"lines": lines, "points": points}, f, ensure_ascii=False, separators=(",", ":"))
