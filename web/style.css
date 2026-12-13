@@ -788,6 +788,17 @@ body[data-view="goon"] #layer-card,
 body[data-view="goon"] #detail,
 body[data-view="goon"] .leaflet-control-zoom{display:none !important}
 body[data-view="goon"] #map{display:none !important}
+/* 剧情页同理：楼层条会与页签名双高亮，地图下拉/浮卡在这里都用不上 */
+body[data-view="story"] .mapsel,
+body[data-view="story"] #floor-bar,
+body[data-view="story"] #map-pop,
+body[data-view="story"] #live-card,
+body[data-view="story"] #layer-card,
+body[data-view="story"] #map-strip,
+body[data-view="story"] #detail,
+body[data-view="story"] .leaflet-control-zoom{display:none !important}
+body[data-view="story"] #map{display:none !important}
+body[data-view="story"] #wish-card{display:none !important}
 
 /* ---------- 物品页子分类：用途总览 / 要不要留 ---------- */
 .iu-tabs{display:flex;gap:4px;background:rgba(255,255,255,.04);border:1px solid var(--line);
