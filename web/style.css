@@ -940,7 +940,15 @@ body[data-view="story"] #wish-card{display:none !important}
 .sl-lines{width:272px;flex:0 0 272px;overflow:auto;padding-bottom:24px}
 .sl-body{flex:1;min-width:0;overflow:auto;padding-bottom:26px}
 .sl-line{background:rgba(19,25,30,.94);border:1px solid var(--line);border-radius:11px;
-  padding:10px 12px;margin-bottom:8px;cursor:pointer;transition:.14s}
+  padding:9px 11px;margin-bottom:8px;cursor:pointer;transition:.14s;
+  display:flex;gap:10px;align-items:center}
+.sl-line .ic,.sl-head .ic{flex:0 0 auto;border-radius:9px;overflow:hidden;display:grid;place-items:center;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07)}
+.sl-line .ic{width:40px;height:40px}
+.sl-line .ic img{width:34px;height:34px;object-fit:contain}
+.sl-line .bd{flex:1;min-width:0}
+.sl-head .ic{width:48px;height:48px;border-radius:11px}
+.sl-head .ic img{width:42px;height:42px;object-fit:contain}
 .sl-line:hover{border-color:#33424d}
 .sl-line.on{border-color:rgba(178,132,255,.5);background:rgba(40,29,55,.92)}
 .sl-line .n{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}

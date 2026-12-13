@@ -377,9 +377,12 @@ function renderStoryView() {
       const dn = l.steps.filter((s) => S.slDone.has(s.oid)).length;
       const pct = n ? Math.round((dn / n) * 100) : 0;
       return '<div class="sl-line' + (l.id === S.slId ? " on" : "") + '" data-id="' + l.id + '">'
+        + '<div class="ic"><img src="./storylines/' + l.id + '.webp" alt="" loading="lazy"></div>'
+        + '<div class="bd">'
         + '<div class="n">' + esc(l.name) + (n && dn === n ? ' <span class="tv-k">完成</span>' : "") + '</div>'
         + '<div class="m"><span>' + dn + "/" + n + ' 步</span><span>' + pct + '%</span></div>'
-        + '<div class="sl-bar"><i style="width:' + pct + '%"></i></div></div>';
+        + '<div class="sl-bar"><i style="width:' + pct + '%"></i></div>'
+        + '</div></div>';
     }).join("");
     listEl.querySelectorAll(".sl-line").forEach((el) => {
       el.onclick = () => {
@@ -393,8 +396,10 @@ function renderStoryView() {
     const steps = line ? line.steps : [];
     const dn = steps.filter((s) => S.slDone.has(s.oid)).length;
     const shown = S.slHideDone ? steps.filter((s) => !S.slDone.has(s.oid)) : steps;
-    bodyEl.innerHTML = '<div class="sl-head"><h2>' + esc(line ? line.name : "") + '</h2>'
-      + '<span class="muted">' + dn + "/" + steps.length + ' 步完成</span></div>'
+    bodyEl.innerHTML = '<div class="sl-head">'
+      + (line ? '<div class="ic"><img src="./storylines/' + line.id + '.webp" alt=""></div>' : "")
+      + '<h2>' + esc(line ? line.name : "") + '</h2>'
+      + '<span class="muted">' + dn + "/" + steps.length + ' 步完成</span></div>' 
       + (shown.length ? shown.map((s) => {
           const done = S.slDone.has(s.oid);
           const n = storyPtsOf(s.oid).length;
