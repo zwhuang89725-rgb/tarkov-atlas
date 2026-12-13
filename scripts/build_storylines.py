@@ -76,6 +76,27 @@ def load_key_names():
 KEY_NAMES = {}
 
 
+def parse_unlock(html):
+    """剧情解锁方式：页面里 id="unlockListFront" 的区块，story-unlock-count 是方式数，
+    每种的标题在 .obj-title 里。多方式时页头有「满足以下任一方式」。
+    部分方式的面板是懒加载的，HTML 里可能只渲染前几种，items 会少于 count。"""
+    i = html.find('id="unlockListFront"')
+    if i < 0:
+        return None
+    j = html.find("<section", i + 30)
+    seg = html[i: j if j > 0 else i + 12000]
+    m = re.search(r'story-unlock-count">\s*(\d+)\s*种', seg[:2000])
+    cnt = int(m.group(1)) if m else 0
+    anyhint = "满足以下任一方式" in seg
+    items = []
+    for mm in re.finditer(r'class="obj-title[^"]*">([^<]*)</h3>', seg):
+        t = re.sub(r"\s+", " ", mm.group(1)).strip()
+        if t and t not in items:
+            items.append(t)
+    items = items[:cnt] if cnt else items
+    return {"any": anyhint, "count": cnt, "items": items}
+
+
 def main():
     global KEY_NAMES
     KEY_NAMES = load_key_names()
@@ -86,7 +107,11 @@ def main():
             print("skip", name)
             continue
         steps = parse_steps(html)
-        lines.append({"id": sid, "name": name, "steps": steps})
+        rec = {"id": sid, "name": name, "steps": steps}
+        unl = parse_unlock(html)
+        if unl:
+            rec["unlock"] = unl
+        lines.append(rec)
         print(f"{name:12} {len(steps):3} 步")
 
     points = {}

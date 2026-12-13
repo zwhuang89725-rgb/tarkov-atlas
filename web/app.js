@@ -396,10 +396,21 @@ function renderStoryView() {
     const steps = line ? line.steps : [];
     const dn = steps.filter((s) => S.slDone.has(s.oid)).length;
     const shown = S.slHideDone ? steps.filter((s) => !S.slDone.has(s.oid)) : steps;
+    const unl = line && line.unlock;
+    const unlockHtml = (unl && unl.items && unl.items.length)
+      ? '<div class="sl-unlock">'
+        + '<div class="sl-unlock-h"><span>解锁方式</span>'
+        + (unl.any ? '<em>满足任一即可</em>' : '')
+        + (unl.count > unl.items.length ? '<em>共 ' + unl.count + ' 种</em>' : '')
+        + '</div><ul>'
+        + unl.items.map((t) => '<li>' + esc(t) + '</li>').join("")
+        + '</ul></div>'
+      : '';
     bodyEl.innerHTML = '<div class="sl-head">'
       + (line ? '<div class="ic"><img src="./storylines/' + line.id + '.webp" alt=""></div>' : "")
       + '<h2>' + esc(line ? line.name : "") + '</h2>'
-      + '<span class="muted">' + dn + "/" + steps.length + ' 步完成</span></div>' 
+      + '<span class="muted">' + dn + "/" + steps.length + ' 步完成</span></div>'
+      + unlockHtml 
       + (shown.length ? shown.map((s) => {
           const done = S.slDone.has(s.oid);
           const n = storyPtsOf(s.oid).length;

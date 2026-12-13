@@ -979,3 +979,15 @@ body[data-view="story"] #wish-card{display:none !important}
   margin-left:8px;margin-right:3px;padding:2px 3px;border-radius:5px;
   background:rgba(200,170,100,.22);border:1px solid rgba(200,170,100,.35);cursor:help}
 .sl-step.done .ktag{opacity:.5}
+
+/* 剧情：解锁方式区块 */
+.sl-unlock{margin:0 2px 14px;padding:10px 12px;border-radius:10px;
+  background:rgba(178,132,255,.07);border:1px solid rgba(178,132,255,.2)}
+.sl-unlock-h{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.6px;
+  color:#c9b0ff;margin-bottom:6px}
+.sl-unlock-h span{font-weight:600}
+.sl-unlock-h em{font-style:normal;font-size:10.5px;color:var(--dim-2)}
+.sl-unlock-h em:nth-of-type(1){margin-left:auto}
+.sl-unlock ul{margin:0;padding-left:16px}
+.sl-unlock li{font-size:12px;line-height:1.65;color:#c6d2db}
+.sl-unlock li+li{margin-top:3px}
