@@ -12,10 +12,12 @@
 
 输出：{ "lines":[{id,name,steps:[{oid,i,t}]}], "points":{<mapNorm>:[{x,z,f,sl,slName,oid,t,rel}]} }
 """
+import itertools
 import json
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -97,9 +99,69 @@ def parse_unlock(html):
     return {"any": anyhint, "count": cnt, "items": items}
 
 
+def parse_choices(html):
+    """页面上的「抉择」卡片（story-choice-card）。
+
+    两类：
+    - kind=prelude：来自其它剧情线的前置抉择（data-prelude-choice，key 形如
+      `<别的剧情线id>|case_choice`），本剧情只有满足它才走某条分支。
+    - kind=choice：本剧情自己的抉择（data-choice-key，如 case_choice2 选结局）。
+
+    每个 option 带 v(值)/t(标题)/d(描述)。分支步骤就靠这些 key+value 通过
+    `?branch_preview={"key":"value"}` 让服务端渲染出来。"""
+    cards = []
+    for m in re.finditer(r'<div class="story-choice-card[^"]*"[^>]*>', html):
+        start = m.start()
+        nxt = [x for x in (html.find('<div class="story-choice-card', start + 10),
+                           html.find('<div class="obj-block', start + 10)) if x > 0]
+        end = min(nxt) if nxt else start + 4000
+        blk = html[start:end]
+        kind = "prelude" if "data-prelude-choice" in blk else "choice"
+        km = re.search(r'data-(?:choice-key|source-key)="([^"]+)"', blk)
+        if not km:
+            continue
+        key = km.group(1)
+        if any(c["key"] == key and c["kind"] == kind for c in cards):
+            continue
+        tm = re.search(r"<strong>([^<]*)</strong>", blk)
+        dm = re.search(r'story-choice-desc">([^<]*)', blk)
+        opts = []
+        for om in re.finditer(
+                r'data-option-value="([^"]+)"(.*?)(?=data-option-value="|<div class="p-3|$)',
+                blk, re.S):
+            seg = om.group(2)
+            ot = re.search(r'story-choice-option-title">([^<]*)', seg)
+            od = re.search(r'story-choice-option-desc">(.*?)</span>', seg, re.S)
+            dtxt = ""
+            if od:
+                dtxt = re.sub(r"<br\s*/?>", "；", od.group(1))
+                dtxt = re.sub(r"<[^>]+>", "", dtxt)
+                dtxt = re.sub(r"\s+", " ", dtxt).strip()
+            opts.append({"v": om.group(1), "t": (ot.group(1).strip() if ot else ""), "d": dtxt})
+        cards.append({
+            "key": key, "kind": kind,
+            "title": (tm.group(1).strip() if tm else ""),
+            "desc": (dm.group(1).strip() if dm else ""),
+            "options": opts,
+        })
+    return cards
+
+
+def choice_label(choices, key, value):
+    """分支条件的可读标签：选项标题 + 所属抉择标题。"""
+    for c in choices:
+        if c["key"] != key:
+            continue
+        for o in c.get("options", []):
+            if o["v"] == value:
+                return c.get("title") or "", o.get("t") or value, o.get("d") or ""
+    return "", value, ""
+
+
 def main():
     global KEY_NAMES
     KEY_NAMES = load_key_names()
+    skip_points = "--skip-points" in sys.argv
     lines = []
     for name, sid in STORYLINES:
         html = fetch(f"https://www.eftarkov.com/storyline/{sid}")
@@ -111,11 +173,130 @@ def main():
         unl = parse_unlock(html)
         if unl:
             rec["unlock"] = unl
+
+        # 抉择与分支：页面默认只渲染默认分支的步骤，其它分支要用
+        # ?branch_preview={key:value} 重新取（实测 门票 22→34 步、Boreas 67→68 步）
+        choices = parse_choices(html)
+        if choices:
+            for c in choices:
+                if c["kind"] == "prelude":
+                    src = c["key"].split("|")[0]
+                    c["source"] = next((n for n, s in STORYLINES if s == src), src)
+            rec["choices"] = choices
+            keys = {c["key"]: [o["v"] for o in c.get("options", []) if o.get("v")]
+                    for c in choices if c.get("options")}
+            keys = {k: v for k, v in keys.items() if v}
+            base_sig = [(s["oid"], s["t"]) for s in steps]
+            groups = {}
+            for combo in (itertools.product(*keys.values()) if keys else []):
+                cond = dict(zip(keys.keys(), combo))
+                q = urllib.parse.quote(json.dumps(cond, separators=(",", ":"), ensure_ascii=False))
+                vh = fetch(f"https://www.eftarkov.com/storyline/{sid}?branch_preview={q}")
+                if not vh:
+                    continue
+                vs = parse_steps(vh)
+                sig = tuple((s["oid"], s["t"]) for s in vs)
+                if list(sig) == base_sig:
+                    continue
+                groups.setdefault(sig, []).append((cond, vs))
+            branches = []
+            for sig, items in groups.items():
+                # 组内一致的键才是这条分支的触发条件（其它键组内变化、不影响步骤）
+                cond = {}
+                for k in keys:
+                    vals = {c[k] for c, _ in items}
+                    if len(vals) == 1:
+                        cond[k] = vals.pop()
+                if not cond:
+                    continue
+                bid = ";".join(f"{k}={v}" for k, v in cond.items())
+                ctitle, otitle, odesc = "", "", ""
+                src = ""
+                for k, v in cond.items():
+                    ct, ot_, od = choice_label(choices, k, v)
+                    ctitle, otitle, odesc = ct, ot_, od
+                    if "|" in k:
+                        srcid = k.split("|")[0]
+                        src = next((n for n, s in STORYLINES if s == srcid), "")
+                    break
+                vs = items[0][1]
+                branches.append({
+                    "id": bid,
+                    "cond": cond,
+                    "label": otitle,
+                    "choice": ctitle,
+                    "source": src,
+                    "desc": odesc,
+                    "count": sum(1 for s in vs if s["oid"] not in {x["oid"] for x in steps}),
+                    "_steps": vs,
+                })
+            if branches:
+                # 并集：默认分支的步骤照原顺序，分支独有的步骤插在它们前面那个公共步骤之后
+                base_oids = [s["oid"] for s in steps]
+                extra = {}
+                order_keys = []
+                for br in branches:
+                    vmap = {s["oid"]: s for s in br["_steps"]}
+                    vseq = [s["oid"] for s in br["_steps"]]
+                    i = 0
+                    while i < len(vseq):
+                        if vseq[i] in base_oids:
+                            i += 1
+                            continue
+                        j = i
+                        while j < len(vseq) and vseq[j] not in base_oids:
+                            j += 1
+                        prev = vseq[i - 1] if i > 0 else None
+                        key = (prev, br["id"])
+                        if key not in extra:
+                            extra[key] = [vmap[o] for o in vseq[i:j]]
+                            order_keys.append(key)
+                        i = j
+                union = []
+                for key in order_keys:
+                    if key[0] is None:
+                        union.extend(dict(s, b=key[1]) for s in extra[key])
+                for s in steps:
+                    union.append(dict(s))
+                    for key in order_keys:
+                        if key[0] == s["oid"]:
+                            union.extend(dict(x, b=key[1]) for x in extra[key])
+                for idx, s in enumerate(union, 1):
+                    s["i"] = idx
+                for br in branches:
+                    br.pop("_steps", None)
+                # 默认分支（不带参数渲染的那条路）= 前置抉择里没被任何分支用到的选项
+                used = {}
+                for br in branches:
+                    for k, v in br["cond"].items():
+                        used.setdefault(k, set()).add(v)
+                for c in choices:
+                    if c["key"] not in used:
+                        continue
+                    for o in c.get("options", []):
+                        if o["v"] not in used[c["key"]]:
+                            rec["branchBase"] = {"label": o["t"], "desc": o["d"]}
+                            break
+                    if "branchBase" in rec:
+                        break
+                rec["branches"] = branches
+                rec["steps"] = union
+                print(f"{name:12} 分支 {len(branches)} 条，步骤 {len(steps)} → {len(union)}")
         lines.append(rec)
-        print(f"{name:12} {len(steps):3} 步")
+        print(f"{name:12} {len(rec['steps']):3} 步")
 
     points = {}
-    for mid, norm in MAPS.items():
+    old_points = {}
+    if skip_points and os.path.exists(OUT):
+        try:
+            with open(OUT, encoding="utf-8") as f:
+                old_points = json.load(f).get("points") or {}
+        except Exception:
+            old_points = {}
+    if old_points:
+        points = old_points
+        print("复用现有点位（--skip-points）")
+    for mid, norm in ([] if points else MAPS.items()):
         html = fetch(f"https://www.eftarkov.com/map/{mid}")
         if not html:
             continue

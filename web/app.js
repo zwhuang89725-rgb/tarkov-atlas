@@ -24,6 +24,7 @@ const S = {
   slDone: new Set(JSON.parse(localStorage.getItem("atlas_story_done_v1") || "[]")),
   slId: localStorage.getItem("atlas_story_line_v1") || null,
   slHideDone: localStorage.getItem("atlas_story_hidedone_v1") === "1",
+  slBranch: (() => { try { return JSON.parse(localStorage.getItem("atlas_story_branch_v1") || "{}") || {}; } catch { return {}; } })(),
   story: null,
   pinScope: localStorage.getItem(PIN_SCOPE_KEY) || "active",
   view: "map",                       // map | hideout
@@ -393,7 +394,13 @@ function renderStoryView() {
     });
 
     const line = lines.find((l) => l.id === S.slId);
-    const steps = line ? line.steps : [];
+    const allSteps = line ? line.steps : [];
+    const brs = (line && line.branches) || [];
+    // 分支筛选："" = 全部分支（并集）；"__base" = 默认分支；否则只看某条分支
+    const selB = (line && S.slBranch && S.slBranch[line.id]) || "";
+    const steps = (!brs.length || !selB) ? allSteps
+      : (selB === "__base" ? allSteps.filter((s) => !s.b)
+        : allSteps.filter((s) => !s.b || s.b === selB));
     const dn = steps.filter((s) => S.slDone.has(s.oid)).length;
     const shown = S.slHideDone ? steps.filter((s) => !S.slDone.has(s.oid)) : steps;
     const unl = line && line.unlock;
@@ -411,15 +418,59 @@ function renderStoryView() {
           }).join("")
         + '</ul></div>'
       : '';
+    // 抉择卡片（前置/自身）：说明分支条件，只做展示
+    const choicesHtml = (line && Array.isArray(line.choices) && line.choices.length)
+      ? line.choices.map((c) => '<div class="sl-choice">'
+          + '<div class="sl-choice-h">'
+          + '<em>' + (c.kind === "prelude"
+              ? '前置抉择' + (c.source ? ' · ' + esc(c.source) : '')
+              : '抉择') + '</em>'
+          + '<b>' + esc(c.title || "") + '</b></div>'
+          + (c.desc ? '<div class="sl-choice-d">' + esc(c.desc) + '</div>' : "")
+          + '<div class="sl-choice-opts">'
+          + (c.options || []).map((o) => '<span class="cop" title="' + esc(o.d || "") + '">'
+              + esc(o.t || o.v) + '</span>').join("")
+          + '</div></div>').join("")
+      : "";
+    // 分支切换条
+    const brBarHtml = brs.length
+      ? '<div class="sl-brbar"><span class="lbl">分支</span>'
+        + '<button type="button" class="sl-bchip' + (!selB ? " on" : "") + '" data-bid="">全部</button>'
+        + '<button type="button" class="sl-bchip' + (selB === "__base" ? " on" : "") + '" data-bid="__base"'
+          + ' title="' + esc((line.branchBase && line.branchBase.desc) || "") + '">'
+          + esc((line.branchBase && line.branchBase.label) || "默认分支") + '</button>'
+        + brs.map((b) => '<button type="button" class="sl-bchip' + (selB === b.id ? " on" : "")
+            + '" data-bid="' + esc(b.id) + '" title="' + esc(b.desc || "") + '">'
+            + esc(b.label || b.id) + (b.count ? '（+' + b.count + '步）' : '') + '</button>').join("")
+        + '</div>'
+      : "";
+    let prevB = "";
     bodyEl.innerHTML = '<div class="sl-head">'
       + (line ? '<div class="ic"><img src="./storylines/' + line.id + '.webp" alt=""></div>' : "")
       + '<h2>' + esc(line ? line.name : "") + '</h2>'
-      + '<span class="muted">' + dn + "/" + steps.length + ' 步完成</span></div>'
-      + unlockHtml 
+      + '<span class="muted">' + dn + "/" + steps.length + ' 步完成'
+      + (brs.length && !selB ? '（含分支）' : '') + '</span></div>'
+      + unlockHtml
+      + choicesHtml
+      + brBarHtml
       + (shown.length ? shown.map((s) => {
           const done = S.slDone.has(s.oid);
           const n = storyPtsOf(s.oid).length;
-          return '<div class="sl-step' + (done ? " done" : "") + '" data-oid="' + s.oid + '">'
+          let head = "";
+          if (s.b && s.b !== prevB) {
+            const br = brs.find((x) => x.id === s.b) || {};
+            head = '<div class="sl-br-head">'
+              + '<i class="fas fa-code-branch"></i>'
+              + '<b>分支：' + esc(br.label || s.b) + '</b>'
+              + '<span class="muted">'
+              + (br.source ? '前置抉择 · ' + esc(br.source) : "")
+              + (br.choice ? ' · ' + esc(br.choice) : "") + '</span>'
+              + (br.count ? '<span class="cnt">+' + br.count + ' 步</span>' : "")
+              + '</div>';
+          }
+          prevB = s.b || "";
+          return head + '<div class="sl-step' + (done ? " done" : "") + (s.b ? " br" : "")
+            + '" data-oid="' + s.oid + '">'
             + '<div class="box">✓</div>'
             + '<div class="idx">' + s.i + '</div>'
             + '<div class="t">' + esc(s.t)
@@ -437,6 +488,16 @@ function renderStoryView() {
         const oid = el.dataset.oid;
         if (S.slDone.has(oid)) S.slDone.delete(oid); else S.slDone.add(oid);
         saveSlDone();
+        renderStoryView();
+      };
+    });
+    bodyEl.querySelectorAll(".sl-bchip").forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const bid = el.dataset.bid || "";
+        if (!S.slBranch) S.slBranch = {};
+        if (bid) S.slBranch[line.id] = bid; else delete S.slBranch[line.id];
+        try { localStorage.setItem("atlas_story_branch_v1", JSON.stringify(S.slBranch)); } catch {}
         renderStoryView();
       };
     });
