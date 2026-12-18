@@ -120,6 +120,10 @@ def main():
         pts = convert(html, MATRICES[norm])
         data[norm] = pts
         print(f"{norm:18} {len(pts):3} 点")
+    # 「中心区 21+」与「中心区」是同一张图（玩家等级门槛不同，刷点一样），
+    # Atlas 里两张图用不同 norm（ground-zero / ground-zero-21），数据必须都有键
+    if "ground-zero" in data:
+        data["ground-zero-21"] = list(data["ground-zero"])
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
     print("saved", OUT, sum(len(v) for v in data.values()), "points")

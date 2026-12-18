@@ -172,6 +172,7 @@ async function boot() {
   // 窗口尺寸变化 / 图层卡折叠后，展开的任务列表要重新算可用高度
   window.addEventListener("resize", () => { if (liveExpanded()) fitLiveListHeight(); });
   bindWishEvents();
+  bindCraftTip();
   renderWishCard();
   syncFilterChips();
   renderLegend();
@@ -1583,7 +1584,7 @@ function renderHideout() {
       return `
       <div class="hz-item${full ? " ok" : ""}">
         ${it.i ? `<img class="ico" src="./${esc(it.i)}" alt="">` : '<span class="ico ph"></span>'}
-        <span class="nm">${esc(it.n)}${it.fir ? ' <span class="fir">FIR</span>' : ''}</span>
+        <span class="nm"${it.id ? ` data-craft-id="${esc(it.id)}"` : ""}>${esc(it.n)}${it.fir ? ' <span class="fir">FIR</span>' : ''}</span>
         <span class="need">${money(it.have)}/${money(it.c)}</span>
         <span class="hz-step">
           <button data-act="minus" data-st="${st.id}" data-key="${it.key}" data-max="${it.c}" title="减 1">−</button>
@@ -1651,6 +1652,175 @@ function renderHideout() {
   const s = hzStats();
   const el = document.getElementById("hz-stats");
   if (el) el.innerHTML = `已建 <b>${s.built}</b>/${s.total} 级 · 可升级 <b>${s.ready}</b> 个设施`;
+  markCraftables(grid);   // 能在藏身处做出来的材料，名字加虚线下划线（悬停看配方）
+  preloadKeep();
+}
+
+/* ---------------- 藏身处制作配方：悬停浮签 + 制作列表 ---------------- */
+// keep.json（0.89MB）懒加载；物品页 / 藏身处页要查配方时后台预拉，拉回来再给名字加标记
+function preloadKeep() {
+  if (S.keep || KEEP_P) return;
+  ensureKeep().then(() => { if (S.keep) markCraftables(); });
+}
+
+// 这件物品能在藏身处搓出来吗 → 返回配方数组（空数组 = 不能做）
+function craftOf(id) {
+  const idx = S.keep && S.keep.idx;
+  return (id && idx && idx.craftOut.get(id)) || [];
+}
+
+function ingredientChips(c) {
+  return (c.ing || []).map((x) =>
+    `<span class="hzc-mat">${kimg(x[0], "hzc-mi")}<em>${esc(knm(x[0]))}</em>${
+      x[2] ? '<i class="kp-tool">工具</i>' : ""} <b>×${x[1]}</b></span>`).join("");
+}
+
+// 悬停浮签内容：每个配方一块（同一件东西可能有多条配方，比如工作台多级都产它）
+function craftTipHtml(id) {
+  const crafts = craftOf(id);
+  if (!crafts.length) return "";
+  return crafts.map((c) => `<div class="ct-block">
+      <div class="ct-h"><span class="ct-k">藏身处制作</span>${kstImg(c.st)}<b>${esc(kst(c.st))} Lv.${c.lv}</b>
+        <span class="ct-dim">· ${fmtDur(c.t)}</span><span class="ct-out">产出 ×${c.pc}</span></div>
+      <div class="ct-ing">${ingredientChips(c)}</div>
+    </div>`).join("");
+}
+
+// 给页面上所有 [data-craft-id] 的名字打标：能在藏身处做出来的才有虚线下划线和悬停提示
+function markCraftables(root) {
+  if (!S.keep || !S.keep.idx) return;
+  (root || document).querySelectorAll("[data-craft-id]").forEach((el) => {
+    el.classList.toggle("has-craft", craftOf(el.dataset.craftId).length > 0);
+  });
+}
+
+function bindCraftTip() {
+  if (document.body.dataset.ctBound) return;
+  document.body.dataset.ctBound = "1";
+  const tipEl = () => {
+    let el = document.getElementById("craft-tip");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "craft-tip";
+      el.className = "craft-tip hidden";
+      document.body.appendChild(el);
+    }
+    return el;
+  };
+  const hide = () => { const el = document.getElementById("craft-tip"); if (el) el.classList.add("hidden"); };
+  document.addEventListener("mouseover", (e) => {
+    const t = e.target && e.target.closest ? e.target.closest("[data-craft-id]") : null;
+    if (!t) return;
+    const html = craftTipHtml(t.dataset.craftId);
+    if (!html) return;
+    const el = tipEl();
+    el.innerHTML = html;
+    el.classList.remove("hidden");
+    const r = t.getBoundingClientRect();
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    let top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    el.style.left = left + "px";
+    el.style.top = top + "px";
+  });
+  document.addEventListener("mouseout", (e) => {
+    const t = e.target && e.target.closest ? e.target.closest("[data-craft-id]") : null;
+    if (!t) return;
+    if (e.relatedTarget && t.contains(e.relatedTarget)) return;   // 还在名字内部移动，不算离开
+    hide();
+  });
+  document.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
+}
+
+/* ---------------- 藏身处子页：建造进度 / 制作列表 ---------------- */
+function setHzTab(tab) {
+  S.hzTab = tab === "craft" ? "craft" : "build";
+  const view = document.getElementById("hideout-view");
+  if (view) {
+    view.dataset.tab = S.hzTab;
+    view.classList.toggle("tab-craft", S.hzTab === "craft");
+  }
+  document.querySelectorAll("#hz-tabs button").forEach((b) =>
+    b.classList.toggle("on", b.dataset.tab === S.hzTab));
+  const grid = document.getElementById("hz-grid");
+  const craft = document.getElementById("hz-craft");
+  if (grid) grid.classList.toggle("hidden", S.hzTab !== "build");
+  if (craft) craft.classList.toggle("hidden", S.hzTab !== "craft");
+  if (S.hzTab === "build") renderHideout();
+  else renderHzCraft();
+}
+
+function renderHzCraft() {
+  const box = document.getElementById("hzc-body");
+  if (!box) return;
+  const inp = document.getElementById("hzc-q");
+  if (inp && !inp.dataset.bound) {
+    inp.dataset.bound = "1";
+    inp.oninput = () => renderHzCraft();
+    inp.onkeydown = (e) => { if (e.key === "Escape") { inp.value = ""; renderHzCraft(); } };
+  }
+  if (!S.keep) {
+    box.innerHTML = '<div class="iu-empty">正在载入藏身处配方…</div>';
+    ensureKeep().then(() => {
+      markCraftables();
+      if (S.view === "hideout" && S.hzTab === "craft") renderHzCraft();
+    });
+    return;
+  }
+  const all = S.keep.crafts || [];
+  const kw = ((inp && inp.value) || "").trim().toLowerCase();
+  const hit = kw
+    ? all.filter((c) => String(knm(c.p)).toLowerCase().includes(kw)
+        || String(kst(c.st)).toLowerCase().includes(kw)
+        || (c.ing || []).some((x) => String(knm(x[0])).toLowerCase().includes(kw)))
+    : all;
+  const stat = document.getElementById("hzc-stat");
+  if (stat) {
+    stat.textContent = kw
+      ? `匹配 ${hit.length} 条配方`
+      : `共 ${all.length} 条配方 · ${new Set(all.map((c) => c.st)).size} 个设施`;
+  }
+  if (!hit.length) { box.innerHTML = '<div class="iu-empty">没有匹配的配方</div>'; return; }
+
+  // 按设施分组；设施顺序跟 stations 表一致，组内按等级、时长排
+  const groups = new Map();
+  hit.forEach((c) => { if (!groups.has(c.st)) groups.set(c.st, []); groups.get(c.st).push(c); });
+  const order = Object.keys(S.keep.stations || {});
+  const rank = (id) => { const i = order.indexOf(id); return i < 0 ? 999 : i; };
+  const stIds = [...groups.keys()].sort((a, b) => rank(a) - rank(b));
+
+  box.innerHTML = stIds.map((stId) => {
+    const cs = groups.get(stId).sort((a, b) => a.lv - b.lv || a.t - b.t);
+    const cur = ((S.hz || {})[stId] || {}).lv || 0;
+    const rows = cs.map((c) => {
+      const ok = cur >= c.lv;
+      const ic = kic(c.p);
+      return `<div class="hzc-row">
+        <div class="hzc-top">
+          ${ic ? `<img class="hzc-img" src="./${esc(ic)}" alt="">` : '<span class="hzc-img ph"></span>'}
+          <b class="hzc-nm" data-craft-id="${esc(c.p)}">${esc(knm(c.p))}</b>
+          <span class="hzc-pc">×${c.pc}</span>
+          <span class="hzc-dur">${fmtDur(c.t)}</span>
+          <span class="hzc-lv${ok ? " ok" : ""}" title="${ok ? `当前设施 Lv.${cur}，已可制作` : `需设施 Lv.${c.lv}（当前 Lv.${cur}）`}">Lv.${c.lv}</span>
+        </div>
+        <div class="hzc-ing">${ingredientChips(c)}</div>
+      </div>`;
+    }).join("");
+    const ico = ksi(stId);
+    const builtAny = ((S.hideout || []).find((x) => x.id === stId) || {});
+    return `<div class="hzc-group">
+      <div class="hzc-st">
+        ${ico ? `<img src="./${esc(ico)}" alt="">` : ""}
+        <b>${esc(kst(stId))}</b>
+        <span class="hzc-ncnt">${cs.length} 条配方</span>
+        <span class="hzc-cur">当前 ${cur ? "Lv." + cur : "未建"}${builtAny.lv ? " / 满 " + builtAny.lv.length : ""}</span>
+      </div>
+      <div class="hzc-grid">${rows}</div>
+    </div>`;
+  }).join("");
+  markCraftables(box);
 }
 
 /* ---------------- 视图切换 ---------------- */
@@ -1688,10 +1858,10 @@ function setView(v) {
     if (S.map) setTimeout(() => S.map.invalidateSize(), 60);
   }
 
-  if (v === "hideout") renderHideout();
+  if (v === "hideout") setHzTab(S.hzTab || "build");
   else if (v === "tasks") { renderTraderBar(); renderTasksView(); }
   else if (v === "goon") renderGoonPage();
-  else if (v === "items") renderIuView();
+  else if (v === "items") { preloadKeep(); renderIuView(); }
   else if (v === "story") renderStoryView();
   else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
   if (v === "map") renderWishCard();   // 回地图页时按最新进度刷一遍愿望单
@@ -2248,6 +2418,9 @@ function bindUI() {
     renderHideout();
     updateProgress();
   };
+  document.querySelectorAll("#hz-tabs button").forEach((b) => {
+    b.onclick = () => setHzTab(b.dataset.tab);
+  });
 
   // 左侧两个浮卡的折叠（状态记住）
   const FOLD_KEY = "atlas_fold_v1";
@@ -2333,7 +2506,7 @@ function itemUseCard(x) {
     : "";
 
   return `<div class="iu-card${both ? " both" : ""}${need === 0 ? " all-done" : ""}">
-    <div class="iu-h">${icon}<b>${esc(x.n)}</b><button class="iu-wish${wished ? " on" : ""}" data-id="${x.id}" title="${wished ? "移出愿望单" : "加入愿望单（战局内可在右下角看）"}">${wished ? "★" : "☆"}</button>${badge}
+    <div class="iu-h">${icon}<b class="craft-name" data-craft-id="${esc(x.id)}">${esc(x.n)}</b><button class="iu-wish${wished ? " on" : ""}" data-id="${x.id}" title="${wished ? "移出愿望单" : "加入愿望单（战局内可在右下角看）"}">${wished ? "★" : "☆"}</button>${badge}
       <span class="iu-cnt">${right}</span>
     </div>${hzRow}${tkRow}</div>`;
 }
@@ -2507,6 +2680,7 @@ function renderItemsView() {
   let html = list.slice(0, CAP).map(itemUseCard).join("");
   if (list.length > CAP) html += `<div class="iu-empty">还有 ${list.length - CAP} 种，换个筛选或搜索关键词</div>`;
   box.innerHTML = html;
+  markCraftables(box);
 }
 
 /* ---------------- 要不要留（物品页子分类） ----------------
@@ -2670,7 +2844,7 @@ function keepRow(id) {
   const ic = kic(id);
   return `<div class="kp-row" data-kp="${id}">
     ${ic ? `<img src="./${ic}" alt="">` : '<span class="kp-noic"></span>'}
-    <b>${esc(knm(id))}</b>
+    <b class="craft-name" data-craft-id="${esc(id)}">${esc(knm(id))}</b>
     <span class="kp-badge ${v.c}">${v.t}</span>
     <span class="kp-need">${total ? "还需 " + total : ""}</span>
     <span class="kp-arrow">▸</span></div>`;
@@ -2721,7 +2895,7 @@ function keepDetailHtml(id) {
     <button class="kp-back" id="kp-back">← 回到结果</button>
     <div class="kp-top">
       ${ic ? `<img class="kp-icon" src="./${ic}" alt="">` : ""}
-      <div class="kp-title"><b>${esc(knm(id))}</b><span class="kp-why">${v.why}</span></div>
+      <div class="kp-title"><b class="craft-name" data-craft-id="${esc(id)}">${esc(knm(id))}</b><span class="kp-why">${v.why}</span></div>
       <span class="kp-verdict ${v.c}">${v.t}</span>
       <button class="iu-wish${wished ? " on" : ""}" data-kpwish="${id}" title="${wished ? "移出愿望单" : "加入愿望单"}">${wished ? "★" : "☆"}</button>
     </div>
@@ -2758,7 +2932,7 @@ function renderKeepView() {
     return;
   }
   const detailId = S.kpDetail;
-  if (detailId) { box.innerHTML = keepDetailHtml(detailId); bindKeepDetail(box); return; }
+  if (detailId) { box.innerHTML = keepDetailHtml(detailId); bindKeepDetail(box); markCraftables(box); return; }
 
   let rows;
   if (kw) {
@@ -2790,6 +2964,7 @@ function renderKeepView() {
     if (stat) stat.textContent = "还没搜东西 · 下面是当前最该留的 40 种";
   }
   box.innerHTML = rows;
+  markCraftables(box);
 
   box.querySelectorAll(".kp-row").forEach((r) => {
     r.onclick = () => { S.kpDetail = r.dataset.kp; renderKeepView(); };

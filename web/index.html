@@ -199,13 +199,24 @@
 
 <section id="hideout-view" class="hideout-view hidden">
   <div class="hz-toolbar glass">
-    <div class="hz-title">藏身处建造</div>
+    <div class="hz-title">藏身处</div>
+    <div class="hz-tabs" id="hz-tabs">
+      <button data-tab="build" class="on">建造进度</button>
+      <button data-tab="craft">制作列表</button>
+    </div>
     <div class="hz-stats" id="hz-stats"></div>
     <div class="spacer"></div>
     <button class="chip on" id="hz-sort">可升级优先</button>
     <button class="chip" id="hz-reset">重置</button>
   </div>
   <div id="hz-grid" class="hz-grid"></div>
+  <div id="hz-craft" class="hz-craft hidden">
+    <div class="hzc-toolbar">
+      <input id="hzc-q" type="search" placeholder="搜产物或材料，例如：火药 / 水 / 军用波纹软管…" autocomplete="off">
+      <span class="hzc-stat" id="hzc-stat"></span>
+    </div>
+    <div id="hzc-body" class="hzc-body"></div>
+  </div>
 </section>
 
 <!-- ============ 三狗追踪（社区上报，只读） ============ -->
