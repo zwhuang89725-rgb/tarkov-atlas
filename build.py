@@ -10,7 +10,7 @@
   - 站点渲染配置（transform/rotation/bounds/svgPath）取自 the-hideout/tarkov-dev (MIT)
   - 底图 SVG 取自 assets.tarkov.dev（作者 Shebuka / tarkov-dev-svg-maps）
 """
-import json, os, re, subprocess, sys, urllib.request
+import copy, json, os, re, subprocess, sys, urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
@@ -35,6 +35,12 @@ BOSS_CN = {
     "ExUsec": "前 USEC", "pmcBotBlackDiv": "黑师 PMC",
     "bossBullyBlackDiv": "黑师头目", "bossWedge": "Wedge",
 }
+
+# 变体图（夜间工厂/疫区/暗实验室/中心区21+）与主图共用同一张底图和坐标：
+# 上游没给这些图单独发撤离点等标记，缺字段时从主图继承（见 markers / landmarks 两处）
+SHARED_VARIANT = {"night-factory": "factory", "infected-factory": "factory",
+                  "the-lab-dark": "the-lab", "infected-lab": "the-lab",
+                  "ground-zero-21": "ground-zero"}
 
 BASE = "https://json.tarkov.dev/regular/"
 FILES = ["maps", "maps_zh", "tasks", "tasks_zh", "items_zh", "traders_zh"]
@@ -475,6 +481,20 @@ def main():
     # 去重（一个 svg 配置对应多张图时保留各自 key）
     out_maps.sort(key=lambda x: x["name"])
 
+    # 变体图缺的标记层从主图继承：上游 tarkov.dev 对夜间工厂/中心区21+ 给了全套数据，
+    # 但疫区/暗实验室/感染工厂是空数组——不继承的话这些图上一条撤离点都没有
+    INHERIT_FIELDS = ("extracts", "transits", "locks", "containers", "hazards",
+                      "switches", "stationary", "btrStops")
+    for key, src in SHARED_VARIANT.items():
+        if key not in markers or src not in markers:
+            continue
+        for f in INHERIT_FIELDS:
+            if not markers[key].get(f) and markers[src].get(f):
+                markers[key][f] = copy.deepcopy(markers[src][f])
+        n_from = sum(1 for f in INHERIT_FIELDS if markers[key].get(f) == markers[src].get(f) and markers[src].get(f))
+        if n_from:
+            print(f"   {key:16} 继承主图 {src} 的 {n_from} 类标记（撤离点 {len(markers[key]['extracts'])}）")
+
     print("[3/4] 编译任务（含目标区域坐标）")
     # tarkov.dev 的 taskRequirements 只覆盖 203 个任务，且 minPlayerLevel 对部分任务是 0；
     # SPT 导出的 quests.json 里 conditions.AvailableForStart 才是完整的解锁条件（等级/商人/前置）
@@ -878,10 +898,7 @@ def main():
         landmarks[key] = items
     # 变体图（夜间工厂/疫区/暗实验室/中心区21+）与主图共用同一套坐标，地主名直接继承，
     # 否则这些图要么一片空白、要么只有零星撤离点名
-    SHARED = {"night-factory": "factory", "infected-factory": "factory",
-              "the-lab-dark": "the-lab", "infected-lab": "the-lab",
-              "ground-zero-21": "ground-zero"}
-    for key, src in SHARED.items():
+    for key, src in SHARED_VARIANT.items():
         if key not in landmarks or src not in landmarks:
             continue
         merged = {x["n"]: dict(x) for x in landmarks[src]}
