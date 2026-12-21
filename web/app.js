@@ -370,6 +370,16 @@ function renderStoryView() {
         renderStoryView();
       };
     }
+    // 只清剧情勾选与分支，不碰任务与藏身处
+    const resetBtn = document.getElementById("sl-reset");
+    if (resetBtn) resetBtn.onclick = () => {
+      if (!confirm("清空剧情勾选进度（含分支选择）？\n只清 Atlas 本地剧情记录，不影响任务与藏身处。")) return;
+      S.slDone = new Set();
+      S.slBranch = {};
+      try { localStorage.setItem(SL_DONE_KEY, "[]"); } catch {}
+      try { localStorage.setItem("atlas_story_branch_v1", "{}"); } catch {}
+      renderStoryView();
+    };
     const totalAll = lines.reduce((a, l) => a + l.steps.length, 0);
     const doneAll = lines.reduce((a, l) => a + l.steps.filter((s) => S.slDone.has(s.oid)).length, 0);
     if (statsEl) statsEl.innerHTML = "全部 <b>" + doneAll + "</b>/<b>" + totalAll + "</b> 步完成";
