@@ -3089,6 +3089,23 @@ window.atlasResetTasks = () => {
   window.dispatchEvent(new Event("atlas-tasks-reset"));
   return true;
 };
+
+// 转生：一键清空 Atlas 本地全部进度（任务完成/进行中 + 剧情勾选/分支 + 藏身处建造）。
+// 只清本地记录，游戏内数据不受影响。剧情页没有单独的勾选重置入口，就靠这一个。
+window.atlasResetAll = () => {
+  window.atlasResetTasks();
+  S.slDone = new Set();
+  S.slBranch = {};
+  try { localStorage.setItem(SL_DONE_KEY, "[]"); } catch {}
+  try { localStorage.setItem("atlas_story_branch_v1", "{}"); } catch {}
+  S.hz = {};
+  try { localStorage.setItem(HZ_KEY, "{}"); } catch {}
+  updateProgress();
+  renderHideout();
+  if (S.view === "story") renderStoryView();
+  window.dispatchEvent(new Event("atlas-tasks-reset"));
+  return true;
+};
 /* ---------------- 自动更新 ----------------
  * 交互（主公定的）：右上角 ↻，有新版本时图标右上角亮绿点；
  * 点一下**不更新**，只弹窗看这次更新了什么，再点「确定更新」才动手。
