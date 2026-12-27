@@ -353,6 +353,35 @@ def main():
     if os.path.exists(fixes_path):
         extract_fixes = json.load(open(fixes_path, encoding="utf-8"))
 
+    # 撤离点/转移点条件说明（拉闸/钥匙/信号弹/费用…）：
+    # 文字取自 eftarkov 地图页 marker description（config/extract_notes.json），
+    # 「需上交 xxx」由 tarkov.dev 的 transferItem 自动补。
+    notes_path = os.path.join(ROOT, "config", "extract_notes.json")
+    notes_raw = {}
+    if os.path.exists(notes_path):
+        notes_raw = json.load(open(notes_path, encoding="utf-8"))
+    note_alias = notes_raw.get("alias") or {}
+    transit_alias = notes_raw.get("transit_alias") or {}
+
+    def _note_key(s):
+        return re.sub(r"[\s（）()]", "", s or "").lower()
+
+    def _note_strip_paren(s):
+        return re.sub(r"[（(].*?[）)]", "", s or "").strip()
+
+    # 名字 → 说明 的索引（每张图；括号后缀的另存一份去括号版，如「输电通道（信号弹）」→「输电通道」）
+    def _note_index(d):
+        idx = {}
+        for t, v in (d or {}).items():
+            idx[_note_key(t)] = v
+            st = _note_strip_paren(t)
+            if st:
+                idx.setdefault(_note_key(st), v)
+        return idx
+
+    note_ex = {k: _note_index(d) for k, d in (notes_raw.get("extracts") or {}).items()}
+    note_tr = {k: _note_index(d) for k, d in (notes_raw.get("transits") or {}).items()}
+
     out_maps, markers = [], {}
     for mid, m in maps.items():
         norm = m["normalizedName"]
@@ -377,6 +406,7 @@ def main():
                 "n": nm, "en": e.get("name"), "f": e.get("faction"),
                 "x": e["position"]["x"], "z": e["position"]["z"],
                 "o": [[p["x"], p["z"]] for p in (e.get("outline") or [])][:24],
+                "_ti": e.get("transferItem"),
             })
         # 撤离点人工修正：删残留 → 改名 → 补缺失（ground-zero-21 这类变体图回退到主图规则）
         base = norm.replace("-21", "")
@@ -393,6 +423,29 @@ def main():
             for a in (_fx("add") or []):
                 exts.append({"n": a["n"], "en": a.get("en") or ("manual:" + a["n"]),
                              "f": a.get("f") or "pmc", "x": a["x"], "z": a["z"], "o": []})
+        # 条件说明：名称对齐 eftarkov（原名 → 别名 → 去括号），再补 tarkov.dev 的 transferItem
+        alt = SHARED_VARIANT.get(norm)   # 夜间工厂↔工厂、暗实验室↔实验室 共用说明
+        ex_notes = note_ex.get(norm) or note_ex.get(base) or note_ex.get(alt) or {}
+        ex_alias = note_alias.get(norm) or note_alias.get(base) or note_alias.get(alt) or {}
+        for e in exts:
+            ti = e.pop("_ti", None)
+            note = ""
+            nm0 = e.get("n") or ""
+            for cand in (nm0, ex_alias.get(nm0, "")):
+                if not cand:
+                    continue
+                note = ex_notes.get(_note_key(cand)) or ex_notes.get(_note_key(_note_strip_paren(cand))) or ""
+                if note:
+                    break
+            parts = []
+            if note:
+                parts.append(note)
+            if isinstance(ti, dict) and ti.get("item"):
+                pay = f"需上交：{item_cn(ti['item'])} ×{ti.get('count') or 1}"
+                if pay not in note:
+                    parts.append(pay)
+            if parts:
+                e["c"] = "\n".join(parts)
         # BOSS 点位：bosses[].spawnLocations[].positions 本身带 mob，比 spawn 的
         # boss/bot 粗分类准得多（每个点都知道是哪个 BOSS 刷的）
         boss_pts = []
@@ -463,9 +516,15 @@ def main():
         hazards = [{"x": h["position"]["x"], "z": h["position"]["z"], "t": h.get("hazardType"),
                     "o": [[p["x"], p["z"]] for p in (h.get("outline") or [])][:24]}
                    for h in (m.get("hazards") or [])]
-        transits = [{"x": t["position"]["x"], "z": t["position"]["z"],
-                     "to": map_cn(t["map"]) if t.get("map") in maps else t.get("map")}
-                    for t in (m.get("transits") or [])]
+        tr_notes = note_tr.get(norm) or note_tr.get(base) or {}
+        transits = []
+        for t in (m.get("transits") or []):
+            to = map_cn(t["map"]) if t.get("map") in maps else t.get("map")
+            row = {"x": t["position"]["x"], "z": t["position"]["z"], "to": to}
+            tc = tr_notes.get(_note_key("前往" + transit_alias.get(to, to or "")))
+            if tc:
+                row["c"] = tc
+            transits.append(row)
         # BTR 停靠点（只有森林 8 个、街区 6 个）：名字是 locale key，如
         # Trading/Dialog/PlayerTaxi/Woods/p5/Name，游戏简中里是「USEC检查站」这种
         btr = []

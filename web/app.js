@@ -954,6 +954,8 @@ async function drawAll() {
     (S.pinDump = S.pinDump || []).push({ k: "m", x, z, f: iconFile, s: size, l: label || "" });
     return m;
   };
+  // 条件说明（拉闸/钥匙/信号弹/费用…）：转义 + 换行转 <br>
+  const tipCond = (c) => (c ? `<br><span class="ex-cond">${esc(c).replace(/\r?\n/g, "<br>")}</span>` : "");
 
   // 同点撤离点错开：赛季 UN 版与原版同坐标、PMC/Scav 同点（老加油站、十字路口…）会完全叠住，
   // 按 12 世界单位（≈ 默认缩放下一枚 26px 图标的宽度）聚类后沿圆周小幅错开
@@ -985,7 +987,7 @@ async function drawAll() {
     const file = e.f === "pmc" ? "extract_pmc.png" : e.f === "scav" ? "extract_scav.png" : "extract_shared.png";
     const facZh = e.f === "pmc" ? "PMC撤离点" : e.f === "scav" ? "Scav撤离点" : "合作撤离点";
     const off = exOff[i];
-    add(e.x + (off ? off[0] : 0), e.z + (off ? off[1] : 0), file, 26, `${e.n}（${facZh}）`);
+    add(e.x + (off ? off[0] : 0), e.z + (off ? off[1] : 0), file, 26, `${e.n}（${facZh}）${tipCond(e.c)}`);
   });
 
   (mk.btrStops || []).forEach((b) => {
@@ -997,7 +999,7 @@ async function drawAll() {
   mk.transits.forEach((t) => {
     if (!S.layers.extractTransit) return;
     S.counts.extractTransit = (S.counts.extractTransit || 0) + 1;
-    add(t.x, t.z, "extract_transit.png", 26, "转移 → " + (t.to || ""));
+    add(t.x, t.z, "extract_transit.png", 26, "转移 → " + (t.to || "") + tipCond(t.c));
   });
 
   const SPAWN_META = {
