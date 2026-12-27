@@ -128,7 +128,7 @@ const LAYERS = [
     { k: "xmas", label: "圣诞树（活动）", icon: "xmas_tree.png" },
   ]},
   { g: "赛季文件", items: [
-    { k: "season", label: "赛季文件刷点", icon: "season_file.png" },
+    { k: "season", label: "第一赛季文件刷点", icon: "season_file.png" },
   ]},
   { g: "其他", items: [
     { k: "locks", label: "钥匙门", icon: "key.png" },
@@ -1052,7 +1052,7 @@ async function drawAll() {
   (mk.season || []).forEach((p) => {
     if (!S.layers.season) return;
     S.counts.season = (S.counts.season || 0) + 1;
-    add(p.x, p.z, seasonIcon(p.n), 18, "赛季文件 · " + (p.n || "文档"));
+    add(p.x, p.z, seasonIcon(p.n), 18, "第一赛季文件 · " + (p.n || "文档"));
   });
 
   // 剧情点位：紫色菱形，和任务标点（青色圆形）区分；只显示当前楼层
