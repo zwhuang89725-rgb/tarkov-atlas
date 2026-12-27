@@ -58,7 +58,7 @@ const S = {
     "c_保险箱": false, "c_夹克衫": false, "c_机箱": false, "c_尸体": false, "c_抽屉": false,
     "c_旅行包": false, "c_彩蛋点": false, "c_医疗物资": false, "c_物资箱": false,
     "c_工具箱": false, "c_收银机": false, "c_手雷箱": false, "c_武器箱": false, "c_其他": false,
-    switches: false, stationary: false, loose: false, season: false, dolls: true,
+    switches: false, stationary: false, loose: false, season: false, dolls: true, xmas: false,
   },
   counts: {},
   floor: 0,
@@ -125,6 +125,7 @@ const LAYERS = [
   ]},
   { g: "特殊刷点", items: [
     { k: "dolls", label: "玩偶刷点", icon: "doll.png" },
+    { k: "xmas", label: "圣诞树（活动）", icon: "xmas_tree.png" },
   ]},
   { g: "赛季文件", items: [
     { k: "season", label: "赛季文件刷点", icon: "season_file.png" },
@@ -1087,6 +1088,13 @@ async function drawAll() {
     S.counts.loose = (S.counts.loose || 0) + 1;
     const tag = l.p >= 1000 ? " · " + Math.round(l.p / 1000) + "k" : "";
     add(l.x, l.z, "loose_loot.png", 16, (l.n || "高价值物资") + tag);
+  });
+
+  // 圣诞树（年度圣诞活动，上游没数据，坐标来自 config/christmas_trees.json 实测点）
+  (mk.xmas || []).forEach((p) => {
+    if (!S.layers.xmas) return;
+    S.counts.xmas = (S.counts.xmas || 0) + 1;
+    add(p.x, p.z, "xmas_tree.png", 26, p.n || "圣诞树");
   });
 
   if (S.layers.locks) {

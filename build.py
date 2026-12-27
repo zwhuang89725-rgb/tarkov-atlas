@@ -337,6 +337,12 @@ def main():
     if os.path.exists(season_path):
         season_all = json.load(open(season_path, encoding="utf-8")).get("points") or {}
 
+    # 圣诞树点位：年度活动，上游没有这份数据，来自主公实测（config/christmas_trees.json）
+    xmas_path = os.path.join(ROOT, "config", "christmas_trees.json")
+    xmas_all = {}
+    if os.path.exists(xmas_path):
+        xmas_all = json.load(open(xmas_path, encoding="utf-8")).get("points") or {}
+
     # 撤离点人工修正：上游 tarkov.dev 混着已移除的老点位、也缺少数新点，
     # 以 eftarkov 地图页内联 marker（PMC/SCAV/转移点 分类）+ 官方 Wiki 为准。
     # 表在 config/extract_fixes.json，只记录差异条目，不动其余数据。
@@ -460,6 +466,7 @@ def main():
                          "locks": locks, "hazards": hazards, "transits": transits,
                          "btrStops": btr, "switches": switches, "stationary": stationary,
                          "loose": loose, "season": season_all.get(norm) or [],
+                         "xmas": xmas_all.get(norm) or [],
                          "bossSpawns": boss_pts}
 
         # 下载 SVG 底图
@@ -749,6 +756,11 @@ def main():
                 open(os.path.join(dst_dir, f), "wb").write(fetch_bytes(ICON_BASE + f))
             except Exception as e:
                 print("   图标失败", f, e)
+        # 圣诞树图标：复用藏身处「圣诞树」设施图（不是 tarkov.dev 的图标集，单独拷一份）
+        xm = os.path.join(dst_dir, "xmas_tree.png")
+        src_xm = os.path.join(WEB, "hideout", "station-christmas-tree.png")
+        if not os.path.exists(xm) and os.path.exists(src_xm):
+            open(xm, "wb").write(open(src_xm, "rb").read())
         print(f"   icons 已有 {len(ICON_FILES) - len(missing)} / 新增 {len(missing)}")
     ensure_icons()
 
