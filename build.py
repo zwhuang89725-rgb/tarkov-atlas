@@ -331,11 +331,13 @@ def main():
     if os.path.exists(rates_path):
         boss_rates = json.load(open(rates_path, encoding="utf-8")).get("rates") or {}
 
-    # 赛季文件（通行证文件）点位：从 eftarkov 地图页反解，坐标见 config/eft_season.json
-    season_path = os.path.join(ROOT, "config", "eft_season.json")
-    season_all = {}
-    if os.path.exists(season_path):
-        season_all = json.load(open(season_path, encoding="utf-8")).get("points") or {}
+    # 赛季文件（第一赛季通行证文件）刷点：改用 tarkov.dev 的 lootLoose。
+    # 物品名带 "(Season 1)" 后缀的文档就是这批（8 类文档；公文包不在 lootLoose 里）。
+    # 旧版取自 eftarkov 地图页的「第一赛季通行证文件」（config/eft_season.json），仅留档不再读。
+    season_items = {}
+    for k, v in items_zh.items():
+        if k.endswith(" Name") and isinstance(v, str) and "(Season 1)" in v:
+            season_items[k[: -len(" Name")]] = v.replace(" (Season 1)", "")
 
     # 圣诞树点位：年度活动，上游没有这份数据，来自主公实测（config/christmas_trees.json）
     xmas_path = os.path.join(ROOT, "config", "christmas_trees.json")
@@ -446,6 +448,15 @@ def main():
                 nm = loc_idx.get(_lk(best.get("name") or "")) or (best.get("shortName") or "")
                 loose.append({"x": round(lp["position"]["x"], 1), "z": round(lp["position"]["z"], 1),
                               "n": nm, "p": best_price})
+        # 赛季文件（第一赛季文档）刷点：同一个 lootLoose 点可能出多种文档，名字用 / 拼起来
+        season_pts = []
+        for lp in (m.get("lootLoose") or []):
+            hit = [season_items[i] for i in (lp.get("items") or []) if i in season_items]
+            if not hit:
+                continue
+            season_pts.append({"n": " / ".join(hit),
+                               "x": round(lp["position"]["x"], 1),
+                               "z": round(lp["position"]["z"], 1)})
         locks = [{"x": l["position"]["x"], "z": l["position"]["z"], "t": l.get("lockType"),
                   "k": item_cn(l["key"]) if l.get("key") else None,
                   "pw": l.get("needsPower")} for l in (m.get("locks") or [])]
@@ -465,7 +476,7 @@ def main():
         markers[norm] = {"extracts": exts, "spawns": spawns, "containers": containers,
                          "locks": locks, "hazards": hazards, "transits": transits,
                          "btrStops": btr, "switches": switches, "stationary": stationary,
-                         "loose": loose, "season": season_all.get(norm) or [],
+                         "loose": loose, "season": season_pts,
                          "xmas": xmas_all.get(norm) or [],
                          "bossSpawns": boss_pts}
 
