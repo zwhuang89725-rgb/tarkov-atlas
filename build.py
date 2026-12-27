@@ -34,12 +34,17 @@ BOSS_CN = {
     "bossKnight": "三狗（Knight / Big Pipe / Bird Eye）",
     "ExUsec": "前 USEC", "pmcBotBlackDiv": "黑师 PMC",
     "bossBullyBlackDiv": "黑师头目", "bossWedge": "Wedge",
+    # 1.4.0（Season 2 UNTAR Control）+ 圣诞活动：新增 mob
+    "gifter": "圣诞老人", "blackDivision": "黑色军团", "vsRF": "俄军", "vsRFSniper": "俄军狙击手",
+    "bossTagillaAgro": "Shadow of Tagilla", "bossWedgeLab": "Wedge（暗实验室）",
+    "bossPovadyr": "Povodyr", "followerPovadyr": "Povodyr 的信徒",
 }
 
-# 变体图（夜间工厂/疫区/暗实验室/中心区21+）与主图共用同一张底图和坐标：
+# 变体图（夜间工厂/暗实验室/中心区21+）与主图共用同一张底图和坐标：
 # 上游没给这些图单独发撤离点等标记，缺字段时从主图继承（见 markers / landmarks 两处）
-SHARED_VARIANT = {"night-factory": "factory", "infected-factory": "factory",
-                  "the-lab-dark": "the-lab", "infected-lab": "the-lab",
+# 注：infected-lab / infected-factory（疫区两张）1.4.0 已从上游下架，别再放回来
+SHARED_VARIANT = {"night-factory": "factory",
+                  "the-lab-dark": "the-lab",
                   "ground-zero-21": "ground-zero"}
 
 BASE = "https://json.tarkov.dev/regular/"
@@ -213,7 +218,13 @@ def main():
             v = loc_idx.get(_lk(cand))
             if v:
                 return v
-        return EXTRACT_ZH.get(name, name)
+        if EXTRACT_ZH.get(name):
+            return EXTRACT_ZH[name]
+        # 游戏 locale 没有的新点名（1.4.0 赛季那批 UN 撤离点等）：用 tarkov.dev 自己的
+        # maps_zh 翻译，比如 ex_customs_pmc_auto_UN -> "UN Dorms V-Ex"
+        if maps_zh.get(name):
+            return maps_zh[name]
+        return name
 
     # 地图 id -> 中文名
     def map_cn(mid):

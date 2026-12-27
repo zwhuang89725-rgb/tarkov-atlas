@@ -5085,6 +5085,68 @@
     "obj": "在灯塔将第二个货箱藏匿在火车站台上装有 Ural 卡车的车厢内",
     "layer": "exact"
    }
+  ],
+  "6a764462e432ba0a190a7fe9": [
+   {
+    "map": "lighthouse",
+    "x": -158.46,
+    "z": -381.97,
+    "floor": "1",
+    "obj": "",
+    "layer": "inherit"
+   },
+   {
+    "map": "lighthouse",
+    "x": -435.24,
+    "z": -328.34,
+    "floor": "1",
+    "obj": "",
+    "layer": "inherit"
+   },
+   {
+    "map": "lighthouse",
+    "x": 181.84,
+    "z": -486.14,
+    "floor": "1",
+    "obj": "",
+    "layer": "inherit"
+   }
+  ],
+  "6a763f35ce9a947b4d0918b6": [
+   {
+    "map": "lighthouse",
+    "x": 8.31,
+    "z": -883.38,
+    "floor": "1",
+    "obj": "",
+    "layer": "inherit"
+   },
+   {
+    "map": "lighthouse",
+    "x": 6.95,
+    "z": -840.91,
+    "floor": "1",
+    "obj": "",
+    "layer": "inherit"
+   },
+   {
+    "map": "lighthouse",
+    "x": 107.76,
+    "z": -945.82,
+    "floor": "1",
+    "obj": "",
+    "layer": "inherit"
+   }
+  ],
+  "6a763df2161e4b45b1015663": [
+   {
+    "map": "lighthouse",
+    "x": 3.24,
+    "z": -871.6,
+    "floor": "1",
+    "obj": "",
+    "layer": "inherit"
+   }
   ]
  }
 }

@@ -954,13 +954,37 @@ async function drawAll() {
     return m;
   };
 
-  mk.extracts.forEach((e) => {
+  // 同点撤离点错开：赛季 UN 版与原版同坐标、PMC/Scav 同点（老加油站、十字路口…）会完全叠住，
+  // 按 12 世界单位（≈ 默认缩放下一枚 26px 图标的宽度）聚类后沿圆周小幅错开
+  const EX_NEAR = 12, EX_R = 12;
+  const exOff = (() => {
+    const pts = mk.extracts || [];
+    const res = new Array(pts.length).fill(null);
+    const used = new Array(pts.length).fill(false);
+    for (let i = 0; i < pts.length; i++) {
+      if (used[i]) continue;
+      used[i] = true;
+      const grp = [i];
+      for (let j = i + 1; j < pts.length; j++) {
+        if (used[j]) continue;
+        if (Math.hypot(pts[j].x - pts[i].x, pts[j].z - pts[i].z) <= EX_NEAR) { grp.push(j); used[j] = true; }
+      }
+      if (grp.length < 2) continue;
+      grp.forEach((idx, k) => {
+        const ang = -Math.PI / 2 + (k * 2 * Math.PI / grp.length);
+        res[idx] = [Math.cos(ang) * EX_R, Math.sin(ang) * EX_R];
+      });
+    }
+    return res;
+  })();
+  mk.extracts.forEach((e, i) => {
     const key = e.f === "pmc" ? "extractPmc" : e.f === "scav" ? "extractScav" : "extractShared";
     if (!S.layers[key]) return;
     S.counts[key] = (S.counts[key] || 0) + 1;
     const file = e.f === "pmc" ? "extract_pmc.png" : e.f === "scav" ? "extract_scav.png" : "extract_shared.png";
     const facZh = e.f === "pmc" ? "PMC撤离点" : e.f === "scav" ? "Scav撤离点" : "合作撤离点";
-    add(e.x, e.z, file, 26, `${e.n}（${facZh}）`);
+    const off = exOff[i];
+    add(e.x + (off ? off[0] : 0), e.z + (off ? off[1] : 0), file, 26, `${e.n}（${facZh}）`);
   });
 
   (mk.btrStops || []).forEach((b) => {

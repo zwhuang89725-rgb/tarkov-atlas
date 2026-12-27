@@ -2,19 +2,65 @@
  "meta": {
   "source": "https://www.eftarkov.com/spawn",
   "mode": "PVP",
-  "note": "每个战局该 BOSS 出现的概率（非刷新点权重）"
+  "note": "每个战局该 BOSS 出现的概率（非刷新点权重）",
+  "updated": "2026-12-27"
  },
  "rates": {
+  "customs": {
+   "gifter": 100,
+   "bossBully": 60,
+   "bossPartisan": 25,
+   "bossKnight": 20,
+   "sectantPriest": 20
+  },
   "factory": {
+   "gifter": 100,
    "bossTagilla": 35
   },
+  "ground-zero": {
+   "gifter": 100,
+   "sectantPriest": 2
+  },
+  "icebreaker": {
+   "bossKnight": 100,
+   "exUsecFree": 100,
+   "bossWedge": 100,
+   "bossBullyBlackDiv": 100
+  },
+  "interchange": {
+   "gifter": 100,
+   "bossTagilla": 35,
+   "bossKilla": 60
+  },
+  "lighthouse": {
+   "gifter": 100,
+   "bossZryachiy": 100,
+   "bossPartisan": 25,
+   "bossKnight": 20,
+   "exUsecFree": 100
+  },
   "night-factory": {
+   "gifter": 100,
    "bossTagilla": 60,
    "sectantPriest": 8
   },
-  "interchange": {
-   "bossTagilla": 35,
-   "bossKilla": 60
+  "reserve": {
+   "gifter": 100,
+   "bossGluhar": 60,
+   "PmcBot": 40
+  },
+  "shoreline": {
+   "gifter": 100,
+   "bossSanitar": 60,
+   "bossPartisan": 25,
+   "bossKnight": 20,
+   "sectantPriest": 17,
+   "vsRF": 100
+  },
+  "streets-of-tarkov": {
+   "gifter": 100,
+   "bossKaban": 60,
+   "bossKolontay": 60
   },
   "terminal": {
    "bossTagilla": 20,
@@ -22,55 +68,21 @@
    "bossSanitar": 20,
    "bossKilla": 20,
    "bossGluhar": 20,
-   "exUsecFree": 100,
-   "bossBullyBlackDiv": 100
-  },
-  "customs": {
-   "bossBully": 60,
-   "bossPartisan": 25,
-   "bossKnight": 20,
-   "sectantPriest": 20
-  },
-  "woods": {
-   "bossKojaniy": 60,
-   "bossPartisan": 25,
-   "bossKnight": 20,
-   "sectantPriest": 20
-  },
-  "shoreline": {
-   "bossSanitar": 60,
-   "bossPartisan": 25,
-   "bossKnight": 20,
-   "sectantPriest": 17,
-   "exUsecFree": 100
-  },
-  "reserve": {
-   "bossGluhar": 60,
-   "PmcBot": 40
-  },
-  "lighthouse": {
-   "bossZryachiy": 100,
-   "bossPartisan": 25,
-   "bossKnight": 20,
-   "Stalker": 100
-  },
-  "streets-of-tarkov": {
-   "bossKaban": 60
-  },
-  "icebreaker": {
-   "bossKnight": 100,
-   "Stalker": 100,
-   "bossWedge": 100,
-   "bossBullyBlackDiv": 100
+   "vsRF": 100,
+   "blackDivision": 100
   },
   "the-lab": {
    "PmcBot": 60
   },
-  "ground-zero": {
-   "sectantPriest": 2
-  },
   "the-labyrinth": {
-   "bossTagillaShadow": 100
+   "bossTagillaAgro": 100
+  },
+  "woods": {
+   "gifter": 100,
+   "bossKojaniy": 60,
+   "bossPartisan": 25,
+   "bossKnight": 20,
+   "sectantPriest": 20
   }
  }
 }
