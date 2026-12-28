@@ -1577,6 +1577,31 @@ function hzFill(stId, key, max) {
   renderHideout();
 }
 
+// 手动设定等级：游戏里藏身处只能往上升、没有退级，标错一级就卡在这儿了 → 直接改数字纠错
+function hzSetLevel(stId, raw) {
+  const st = S.hideout.find((x) => x.id === stId);
+  if (!st) return;
+  const max = st.lv.length;
+  const prev = (S.hz[stId] || {}).lv || 0;
+  let lv = parseInt(raw, 10);
+  if (!Number.isFinite(lv)) lv = prev;
+  lv = Math.max(0, Math.min(max, lv));
+  const state = hzOf(stId);
+  state.lv = lv;
+  // 只保留「下一级」那一级的备料计数，其它级数的陈旧键清掉（键是 <级号>-<序号>）
+  const nextL = lv < max ? st.lv[lv].l : null;
+  const keep = {};
+  Object.keys(state.got || {}).forEach((k) => {
+    if (nextL !== null && k.indexOf(nextL + "-") === 0) keep[k] = state.got[k];
+  });
+  state.got = keep;
+  hzSave();
+  renderHideout();
+  updateProgress();
+  renderWishCard();
+  if (lv !== prev) tip(lv === 0 ? `${st.n} 已改为未建造` : `${st.n} 等级改为 Lv.${lv}`);
+}
+
 function hzUpgrade(stId) {
   const st = S.hideout.find((x) => x.id === stId);
   if (!st) return;
@@ -1611,11 +1636,14 @@ function renderHideout() {
   const money = (n) => n >= 10000 ? (n / 1000).toFixed(0) + "k" : String(n);
   grid.innerHTML = rows.map(({ st, need }) => {
     const cur = need ? need.cur : st.lv.length;
-    const lvText = need ? `Lv.${cur} / ${st.lv.length}` : "已满级";
+    // 等级做成可编辑：游戏里升上去就退不了，标错一级直接改数字纠错
     const head = `<div class="hz-head">
         ${st.icon ? `<img src="./${esc(st.icon)}" alt="">` : ""}
         <div class="hz-name">${esc(st.n)}</div>
-        <span class="hz-lv${cur > 0 ? " on" : ""}">${lvText}</span>
+        <span class="hz-lv-edit${cur > 0 ? " on" : ""}" title="手动设定等级：点数字直接改（纠错 / 退级）">
+          <span>Lv.</span><input type="number" min="0" max="${st.lv.length}" step="1" value="${cur}"
+            inputmode="numeric" data-hzlv="1" data-st="${st.id}" aria-label="${esc(st.n)} 等级"><span>/ ${st.lv.length}</span>
+        </span>
       </div>`;
 
     if (!need) return `<div class="hz-card max">${head}<div class="hz-max">已满级</div></div>`;
@@ -1693,9 +1721,14 @@ function renderHideout() {
     };
   });
 
+  grid.querySelectorAll("input[data-hzlv]").forEach((inp) => {
+    inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } };
+    inp.onchange = () => hzSetLevel(inp.dataset.st, inp.value);
+  });
+
   const s = hzStats();
   const el = document.getElementById("hz-stats");
-  if (el) el.innerHTML = `已建 <b>${s.built}</b>/${s.total} 级 · 可升级 <b>${s.ready}</b> 个设施`;
+  if (el) el.innerHTML = `已建 <b>${s.built}</b>/${s.total} 级 · 可升级 <b>${s.ready}</b> 个设施 · 等级数字可直接点改<span class="hz-hint">（退级 / 纠错）</span>`;
   markCraftables(grid);   // 能在藏身处做出来的材料，名字加虚线下划线（悬停看配方）
   preloadKeep();
 }

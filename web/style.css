@@ -367,16 +367,25 @@ body[data-view="hideout"] #map{display:none !important}
 .hz-toolbar{display:flex;align-items:center;gap:12px;padding:8px 12px;flex-wrap:wrap}
 .hz-title{font-size:14px;font-weight:600}
 .hz-stats{font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+.hz-hint{color:var(--dim-2)}
 .hz-stats b{color:var(--txt)}
 .hz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(322px,1fr));gap:12px;max-width:1640px;margin:0 auto}
 .hz-card{background:rgba(19,25,30,.94);border:1px solid var(--line);border-radius:13px;padding:12px 13px}
 .hz-card.ready{border-color:rgba(95,191,106,.42)}
-.hz-card.max{opacity:.7}
+.hz-card.max{border-color:rgba(95,191,106,.22)}
 .hz-head{display:flex;align-items:center;gap:9px}
 .hz-head img{width:30px;height:30px;object-fit:contain;flex:0 0 30px}
 .hz-name{font-size:13.5px;font-weight:600;flex:1}
 .hz-lv{font-size:10.5px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.07);color:var(--dim);white-space:nowrap}
 .hz-lv.on{background:rgba(95,191,106,.16);color:#bcd7b6}
+/* 可编辑等级徽章：点数字直接改（纠错 / 退级） */
+.hz-lv-edit{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;line-height:14px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.07);color:var(--dim);white-space:nowrap;border:1px solid transparent;cursor:text}
+.hz-lv-edit.on{background:rgba(95,191,106,.16);color:#bcd7b6}
+.hz-lv-edit:hover,.hz-lv-edit:focus-within{border-color:var(--glass-line);background:rgba(255,255,255,.13)}
+.hz-lv-edit input{-webkit-appearance:none;appearance:none;width:24px;height:14px;line-height:14px;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;font-size:10.5px;font-weight:600;text-align:center;padding:0;margin:0;outline:none;cursor:text}
+.hz-lv-edit input:hover{background:rgba(255,255,255,.12)}
+.hz-lv-edit input:focus{background:rgba(127,209,138,.22);box-shadow:0 0 0 1px rgba(127,209,138,.6)}
+.hz-lv-edit input::-webkit-outer-spin-button,.hz-lv-edit input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .hz-next{margin-top:9px;font-size:10.5px;color:var(--dim-2);letter-spacing:.6px}
 .hz-items{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .hz-item{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:7px;background:rgba(255,255,255,.03)}
