@@ -220,6 +220,21 @@
    * 不在小窗里重算图层：主窗每次重绘把「实际画出来的点」整份推过来（mini-sync），
    * 这里只负责照着摆。这样图层勾选、任务只画进行中、去重规则天然一致。
    */
+  /* 主窗推来的 label 是富文本 tooltip（撤离点条件带 <br><span class="ex-cond">…）。
+   * 小窗气泡用 textContent 写，必须先把标签剥掉，否则会把源码原样显示出来。 */
+  function plainLabel(s) {
+    return String(s || "")
+      .replace(/<br\s*\/?>/gi, " · ")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+      .replace(/&amp;/gi, "&")
+      .replace(/\s+/g, " ")
+      .replace(/(\s*·\s*)+$/, "")
+      .trim();
+  }
+
   function pinCounts(list) {
     const c = { marker: 0, task: 0 };
     (list || []).forEach((p) => { if (p.k === "t") c.task++; else c.marker++; });
@@ -250,8 +265,9 @@
           interactive: false, keyboard: false,   // 保持不抢鼠标：拖地图照常，任务名走就近命中
         }).addTo(S.pinLayer);
         void m;
-        S.taskPts.push({ x: p.x, z: p.z, name: p.l || "", done: !!p.d });
-        S.hoverPts.push({ x: p.x, z: p.z, name: p.l || "", done: !!p.d, kind: "t", r: 14 });
+        const nm = plainLabel(p.l);
+        S.taskPts.push({ x: p.x, z: p.z, name: nm, done: !!p.d });
+        S.hoverPts.push({ x: p.x, z: p.z, name: nm, done: !!p.d, kind: "t", r: 14 });
       } else {
         const s = Math.max(10, Math.min(26, p.s || 16));
         const ic = L.icon({
@@ -261,7 +277,7 @@
         if (p.l) m.bindTooltip(p.l, { direction: "top", opacity: 0.85 });
         // 图层标点（撤离点 / 上锁的门 / 容器…）同样能悬停看名字；命中半径跟着图标大小走
         S.hoverPts.push({
-          x: p.x, z: p.z, name: p.l || "", done: false, kind: "m",
+          x: p.x, z: p.z, name: plainLabel(p.l), done: false, kind: "m",
           r: Math.max(12, s / 2 + 4),
         });
       }
@@ -321,9 +337,16 @@
       if (!t) { hideHover(); return; }
       const el = S.hoverEl;
       el.textContent = t.name + (t.done ? " ✓" : "");
-      el.style.left = Math.round(e.containerPoint.x) + "px";
-      el.style.top = Math.round(e.containerPoint.y - 12) + "px";
       el.classList.add("on");
+      // 夹在窗口内：撤离点条件这种长文本会换行，贴边时别被裁掉
+      const host = $("m");
+      const ew = el.offsetWidth, eh = el.offsetHeight;
+      const hw = (host && host.clientWidth) || 420;
+      const hh = (host && host.clientHeight) || 420;
+      const cx = Math.min(Math.max(e.containerPoint.x, ew / 2 + 4), Math.max(ew / 2 + 4, hw - ew / 2 - 4));
+      const cy = Math.max(e.containerPoint.y - 12, eh + 2);
+      el.style.left = Math.round(cx) + "px";
+      el.style.top = Math.round(Math.min(cy, hh)) + "px";
     });
     map.on("mouseout", hideHover);
     map.on("zoomstart", hideHover);
