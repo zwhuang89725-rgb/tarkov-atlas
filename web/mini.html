@@ -27,14 +27,41 @@
     user-select: none; cursor: move;
   }
   #mname { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0.3px; }
+  #bar .ctrl { -webkit-app-region: no-drag; }
   #bar button {
     -webkit-app-region: no-drag;
     width: 16px; height: 16px; line-height: 1; padding: 0; border: 0; border-radius: 3px;
     background: rgba(255, 255, 255, 0.08); color: #cfd8dc; cursor: pointer;
-    font: 11px/1 "Microsoft YaHei", system-ui, sans-serif;
+    font: 11px/1.1 "Microsoft YaHei", system-ui, sans-serif;
   }
   #bar button:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
   #bar button.on { background: rgba(90, 200, 160, 0.35); color: #eafff6; }
+  /* 透明度滑条：拖它时不能触发窗口拖动（-webkit-app-region:no-drag） */
+  #op {
+    -webkit-app-region: no-drag;
+    flex: 0 0 auto; width: 54px; height: 14px; margin: 0 2px 0 0; padding: 0;
+    accent-color: #6fd3ab; cursor: pointer; background: transparent;
+  }
+  /* 悬停任务名（就近命中浮出来的那个） */
+  #hp {
+    position: absolute; z-index: 950; left: 0; top: 0;
+    transform: translate(-50%, -100%);
+    padding: 2px 7px; border-radius: 8px; white-space: nowrap; pointer-events: none;
+    background: rgba(9, 12, 14, 0.94); border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #e9f1f5; font: 12px/1.4 "Microsoft YaHei", system-ui, sans-serif;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+    opacity: 0; transition: opacity 0.1s;
+  }
+  #hp.on { opacity: 1; }
+  /* 常显任务名（L.tooltip 常驻标签）—— 要压住 leaflet.css 的默认白底 */
+  .leaflet-tooltip.mlab {
+    background: rgba(9, 12, 14, 0.86); border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px; padding: 1px 5px; color: #e4edf2;
+    font: 11px/1.35 "Microsoft YaHei", system-ui, sans-serif;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); pointer-events: none;
+  }
+  .leaflet-tooltip.mlab::before { display: none; }
+  .leaflet-tooltip.mlab.done { color: #8b949e; }
   #m { flex: 1 1 auto; min-height: 0; background: #0b0d0f; }
   /* Leaflet 容器默认白底会把圆角吃掉 */
   .leaflet-container { background: #0b0d0f; }
@@ -71,6 +98,8 @@
 <div id="wrap">
   <div id="bar">
     <span id="mname">小地图</span>
+    <input id="op" class="ctrl" type="range" min="30" max="100" step="5" value="100" title="小地图透明度 100%">
+    <button id="btn-names" title="始终显示任务名字（鼠标悬停本来就会显示）">名</button>
     <button id="btn-follow" class="on" title="跟随玩家（拖动地图会取消跟随，点这里恢复）">◎</button>
     <button id="btn-close" title="关闭小地图（` 键可再打开）">×</button>
   </div>

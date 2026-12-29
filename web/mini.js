@@ -10,12 +10,15 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const LS_ZOOM = "atlas_mini_zoom_v1";
+  const LS_OP = "atlas_mini_opacity_v1";     // 整窗透明度（30~100）
+  const LS_NAMES = "atlas_mini_names_v1";    // 是否常显任务名
 
   const S = {
     maps: [], cur: null, map: null,
-    base: null, pinLayer: null, playerLayer: null,
+    base: null, pinLayer: null, playerLayer: null, labelLayer: null,
     mk: null, trailLine: null, trail: [],
     lastPos: null, follow: true, zoomMemo: {}, tipTimer: 0,
+    opacity: 1, showNames: false, taskPts: [], hoverEl: null,
   };
 
   /* ---------------- 坐标系统（与 app.js 一致） ---------------- */
@@ -190,6 +193,9 @@
 
     S.pinLayer = L.layerGroup().addTo(map);
     S.playerLayer = L.layerGroup().addTo(map);
+    S.labelLayer = L.layerGroup().addTo(map);
+    S.taskPts = [];
+    bindHover(map);
 
     // 顶栏图名 + 缩放记忆
     if ($("mname")) $("mname").textContent = cfg.name + (cfg.svg ? "" : " · 在线瓦片");
@@ -222,6 +228,9 @@
   function drawPins() {
     if (!S.pinLayer) return;
     S.pinLayer.clearLayers();
+    if (S.labelLayer) S.labelLayer.clearLayers();
+    S.taskPts = [];
+    hideHover();
     const d = S.sync;
     if (!d || !S.cur || d.norm !== S.cur.norm) { S.pinCounts = { marker: 0, task: 0 }; return; }
     (d.pins || []).forEach((p) => {
@@ -236,9 +245,10 @@
           </svg></div>`;
         const m = L.marker(ll(p.x, p.z), {
           icon: L.divIcon({ className: "task-pin", html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }),
-          interactive: false, keyboard: false,
+          interactive: false, keyboard: false,   // 保持不抢鼠标：拖地图照常，任务名走就近命中
         }).addTo(S.pinLayer);
-        if (p.l) m.bindTooltip(p.l, { direction: "top", opacity: 0.9 });
+        void m;
+        S.taskPts.push({ x: p.x, z: p.z, name: p.l || "", done: !!p.d });
       } else {
         const s = Math.max(10, Math.min(26, p.s || 16));
         const ic = L.icon({
@@ -248,7 +258,85 @@
         if (p.l) m.bindTooltip(p.l, { direction: "top", opacity: 0.85 });
       }
     });
+    drawLabels();
     S.pinCounts = pinCounts(d.pins);
+  }
+
+  /* 任务名常显：L.tooltip 常驻标签（只给任务点，图层标点不挂牌） */
+  function drawLabels() {
+    const box = S.labelLayer;
+    if (!box) return;
+    box.clearLayers();
+    if (!S.showNames) return;
+    S.taskPts.forEach((t) => {
+      if (!t.name) return;
+      L.tooltip({
+        permanent: true, direction: "top", offset: [0, -8], opacity: 1,
+        className: "mlab" + (t.done ? " done" : ""),
+      }).setLatLng(ll(t.x, t.z)).setContent(t.name).addTo(box);
+    });
+  }
+
+  /* 任务名悬停：marker 全是 interactive:false（不抢地图拖动），所以自己做就近命中——
+     鼠标 14px 内最近的任务点浮出名字；开了常显名字就不再弹这个。 */
+  function nearestTask(pt, r) {
+    const map = S.map;
+    if (!map) return null;
+    let best = null, bd = r || 14;
+    S.taskPts.forEach((t) => {
+      if (!t.name) return;
+      const q = map.latLngToContainerPoint(ll(t.x, t.z));
+      const d = Math.hypot(q.x - pt.x, q.y - pt.y);
+      if (d < bd) { bd = d; best = t; }
+    });
+    return best;
+  }
+
+  function hideHover() {
+    if (S.hoverEl) S.hoverEl.classList.remove("on");
+  }
+
+  function bindHover(map) {
+    if (!S.hoverEl) {
+      const host = $("m");
+      if (!host) return;
+      const el = document.createElement("div");
+      el.id = "hp";
+      host.appendChild(el);
+      S.hoverEl = el;
+    }
+    map.on("mousemove", (e) => {
+      if (S.showNames) { hideHover(); return; }
+      const t = nearestTask(e.containerPoint, 14);
+      if (!t) { hideHover(); return; }
+      const el = S.hoverEl;
+      el.textContent = t.name + (t.done ? " ✓" : "");
+      el.style.left = Math.round(e.containerPoint.x) + "px";
+      el.style.top = Math.round(e.containerPoint.y - 12) + "px";
+      el.classList.add("on");
+    });
+    map.on("mouseout", hideHover);
+    map.on("zoomstart dragstart", hideHover);
+  }
+
+  /* ---------------- 顶栏两个新开关：透明度 / 常显任务名 ---------------- */
+  function setOpacity(v) {
+    const n = Math.max(30, Math.min(100, Math.round(+v || 100)));
+    S.opacity = n / 100;
+    const w = $("wrap");
+    if (w) w.style.opacity = String(S.opacity);
+    const sl = $("op");
+    if (sl) { if (+sl.value !== n) sl.value = n; sl.title = "小地图透明度 " + n + "%"; }
+    try { localStorage.setItem(LS_OP, String(n)); } catch (e) {}
+  }
+
+  function setShowNames(on) {
+    S.showNames = !!on;
+    const b = $("btn-names");
+    if (b) b.classList.toggle("on", S.showNames);
+    try { localStorage.setItem(LS_NAMES, S.showNames ? "1" : "0"); } catch (e) {}
+    hideHover();
+    drawLabels();
   }
 
   /* 主窗推来的图层/标点快照 */
@@ -303,6 +391,19 @@
   /* ---------------- 启动 ---------------- */
   async function boot() {
     try { S.zoomMemo = JSON.parse(localStorage.getItem(LS_ZOOM) || "{}") || {}; } catch (e) { S.zoomMemo = {}; }
+
+    // 顶栏两个开关：透明度（整窗 opacity）+ 常显任务名，都记本地
+    let savedOp = "100", savedNames = false;
+    try {
+      savedOp = localStorage.getItem(LS_OP) || "100";
+      savedNames = localStorage.getItem(LS_NAMES) === "1";
+    } catch (e) {}
+    setOpacity(savedOp);
+    setShowNames(savedNames);
+    const bo = $("op"), bn = $("btn-names");
+    if (bo) bo.oninput = () => setOpacity(bo.value);
+    if (bn) bn.onclick = () => setShowNames(!S.showNames);
+
     S.maps = await fetch("./data/maps.json").then((r) => r.json());
 
     const bf = $("btn-follow"), bc = $("btn-close");
@@ -402,7 +503,17 @@
     dragging: S.map ? !!S.map.dragging._enabled : null,
     pins: S.pinCounts || null,
     syncNorm: S.sync ? S.sync.norm : null,
+    opacity: S.opacity,
+    showNames: S.showNames,
+    taskPts: S.taskPts.length,
+    labels: S.labelLayer ? S.labelLayer.getLayers().length : 0,
   });
+  window.ATLAS_MINI_OP = (v) => { setOpacity(v); return S.opacity; };
+  window.ATLAS_MINI_NAMES = (on) => { setShowNames(on == null ? !S.showNames : on); return S.showNames; };
+  window.ATLAS_MINI_HOVER = (x, y) => {
+    const t = nearestTask(L.point(+x, +y), 14);
+    return t ? t.name : null;
+  };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
