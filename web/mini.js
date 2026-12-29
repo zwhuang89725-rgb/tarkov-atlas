@@ -18,7 +18,7 @@
     base: null, pinLayer: null, playerLayer: null, labelLayer: null,
     mk: null, trailLine: null, trail: [],
     lastPos: null, follow: true, zoomMemo: {}, tipTimer: 0,
-    opacity: 1, showNames: false, taskPts: [], hoverEl: null,
+    opacity: 1, showNames: false, taskPts: [], hoverPts: [], hoverEl: null,
   };
 
   /* ---------------- 坐标系统（与 app.js 一致） ---------------- */
@@ -195,6 +195,7 @@
     S.playerLayer = L.layerGroup().addTo(map);
     S.labelLayer = L.layerGroup().addTo(map);
     S.taskPts = [];
+    S.hoverPts = [];
     bindHover(map);
 
     // 顶栏图名 + 缩放记忆
@@ -230,6 +231,7 @@
     S.pinLayer.clearLayers();
     if (S.labelLayer) S.labelLayer.clearLayers();
     S.taskPts = [];
+    S.hoverPts = [];
     hideHover();
     const d = S.sync;
     if (!d || !S.cur || d.norm !== S.cur.norm) { S.pinCounts = { marker: 0, task: 0 }; return; }
@@ -249,6 +251,7 @@
         }).addTo(S.pinLayer);
         void m;
         S.taskPts.push({ x: p.x, z: p.z, name: p.l || "", done: !!p.d });
+        S.hoverPts.push({ x: p.x, z: p.z, name: p.l || "", done: !!p.d, kind: "t", r: 14 });
       } else {
         const s = Math.max(10, Math.min(26, p.s || 16));
         const ic = L.icon({
@@ -256,6 +259,11 @@
         });
         const m = L.marker(ll(p.x, p.z), { icon: ic, interactive: false, keyboard: false }).addTo(S.pinLayer);
         if (p.l) m.bindTooltip(p.l, { direction: "top", opacity: 0.85 });
+        // 图层标点（撤离点 / 上锁的门 / 容器…）同样能悬停看名字；命中半径跟着图标大小走
+        S.hoverPts.push({
+          x: p.x, z: p.z, name: p.l || "", done: false, kind: "m",
+          r: Math.max(12, s / 2 + 4),
+        });
       }
     });
     drawLabels();
@@ -277,17 +285,19 @@
     });
   }
 
-  /* 任务名悬停：marker 全是 interactive:false（不抢地图拖动），所以自己做就近命中——
-     鼠标 14px 内最近的任务点浮出名字；开了常显名字就不再弹这个。 */
-  function nearestTask(pt, r) {
+  /* 名字悬停：marker 全是 interactive:false（不抢地图拖动），所以自己做就近命中——
+     鼠标命中半径内最近的那个点浮出名字（任务点 / 撤离点 / 上锁的门 / 容器一视同仁）；
+     开了「常显任务名」时任务点不再弹（标签已经在那了），图层标点照弹。 */
+  function nearestPin(pt, allowTask) {
     const map = S.map;
     if (!map) return null;
-    let best = null, bd = r || 14;
-    S.taskPts.forEach((t) => {
+    let best = null, bd = Infinity;
+    S.hoverPts.forEach((t) => {
       if (!t.name) return;
+      if (!allowTask && t.kind === "t") return;
       const q = map.latLngToContainerPoint(ll(t.x, t.z));
       const d = Math.hypot(q.x - pt.x, q.y - pt.y);
-      if (d < bd) { bd = d; best = t; }
+      if (d <= (t.r || 14) && d < bd) { bd = d; best = t; }
     });
     return best;
   }
@@ -306,8 +316,8 @@
       S.hoverEl = el;
     }
     map.on("mousemove", (e) => {
-      if (S.showNames) { hideHover(); return; }
-      const t = nearestTask(e.containerPoint, 14);
+      if (S.dragging) { hideHover(); return; }   // 拖着地图找位置时别一路跟着弹名字
+      const t = nearestPin(e.containerPoint, !S.showNames);
       if (!t) { hideHover(); return; }
       const el = S.hoverEl;
       el.textContent = t.name + (t.done ? " ✓" : "");
@@ -316,7 +326,9 @@
       el.classList.add("on");
     });
     map.on("mouseout", hideHover);
-    map.on("zoomstart dragstart", hideHover);
+    map.on("zoomstart", hideHover);
+    map.on("dragstart", () => { S.dragging = true; hideHover(); });
+    map.on("dragend", () => { S.dragging = false; });
   }
 
   /* ---------------- 顶栏两个新开关：透明度 / 常显任务名 ---------------- */
@@ -506,12 +518,13 @@
     opacity: S.opacity,
     showNames: S.showNames,
     taskPts: S.taskPts.length,
+    hoverPts: S.hoverPts.length,
     labels: S.labelLayer ? S.labelLayer.getLayers().length : 0,
   });
   window.ATLAS_MINI_OP = (v) => { setOpacity(v); return S.opacity; };
   window.ATLAS_MINI_NAMES = (on) => { setShowNames(on == null ? !S.showNames : on); return S.showNames; };
   window.ATLAS_MINI_HOVER = (x, y) => {
-    const t = nearestTask(L.point(+x, +y), 14);
+    const t = nearestPin(L.point(+x, +y), true);
     return t ? t.name : null;
   };
 
