@@ -1901,6 +1901,12 @@ function renderHzCraft() {
 }
 
 /* ---------------- 视图切换 ---------------- */
+/* 改枪优化页：第一次切过去才给 iframe 设 src（它自带 9MB 资源，别拖慢首屏） */
+function openOptimizer() {
+  const f = document.getElementById("opt-frame");
+  if (f && !f.getAttribute("src")) f.setAttribute("src", f.dataset.src || "./optimizer/index.html");
+}
+
 function setView(v) {
   S.view = v;
   document.body.dataset.view = v;
@@ -1912,11 +1918,13 @@ function setView(v) {
   const gv = document.getElementById("goon-view");
   const iv = document.getElementById("items-view");
   const sv = document.getElementById("story-view");
+  const ov = document.getElementById("opt-view");
   if (hz) hz.classList.toggle("hidden", v !== "hideout");
   if (tv) tv.classList.toggle("hidden", v !== "tasks");
   if (gv) gv.classList.toggle("hidden", v !== "goon");
   if (iv) iv.classList.toggle("hidden", v !== "items");
   if (sv) sv.classList.toggle("hidden", v !== "story");
+  if (ov) ov.classList.toggle("hidden", v !== "optimizer");
 
   // 非地图视图时，把 #map 整块从 DOM 里摘掉：
   // 只靠 CSS 隐藏（visibility/display）时 Leaflet 的合成层仍可能在上层留下旧画面重影，
@@ -1940,6 +1948,7 @@ function setView(v) {
   else if (v === "goon") renderGoonPage();
   else if (v === "items") { preloadKeep(); renderIuView(); }
   else if (v === "story") renderStoryView();
+  else if (v === "optimizer") openOptimizer();
   else if (S.map) setTimeout(() => S.map.invalidateSize(), 30);   // 从隐藏切回来要重算尺寸
   if (v === "map") renderWishCard();   // 回地图页时按最新进度刷一遍愿望单
   updateProgress();

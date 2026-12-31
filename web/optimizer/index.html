@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-e1jBewRqx1T2ZeIzd8fTtNPEbKW1L1+XWTmTkx4KElA=' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://json.tarkov.dev https://api.tarkov.dev; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <meta charset="UTF-8" />
+    <!-- Atlas 内嵌默认中文（用户在里面手动切过语言后就按他存的来） -->
+    <script src="./lang-default.js"></script>
+    <meta name="color-scheme" content="dark" />
+    <script>
+      try {
+        var stored = localStorage.getItem('theme') ?? localStorage.getItem('themeChoice') ?? localStorage.getItem('themeMode');
+        var known = ['dark_github', 'dark_tokyo', 'amoled', 'light_primer', 'light_paper'].includes(stored);
+        document.documentElement.setAttribute('data-theme', known ? stored : 'dark_onedark');
+        if (known && stored.startsWith('light_')) document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'light');
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://json.tarkov.dev" crossorigin />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tarkov Weapon Optimizer v3.8.0</title>
+    <script type="module" crossorigin src="./assets/index-CvT3AXzR.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BLXQ4ufn.js">
+    <link rel="modulepreload" crossorigin href="./assets/antd-vendor-Vc80BzU4.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-vendor-AdmhXd-C.js">
+    <link rel="modulepreload" crossorigin href="./assets/i18n-vendor-9vN2GLez.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-47gKB600.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

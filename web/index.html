@@ -33,6 +33,7 @@
     <button data-view="hideout">藏身处</button>
     <button data-view="goon">三狗追踪</button>
     <button data-view="items">物品</button>
+    <button data-view="optimizer">改枪优化</button>
   </div>
 
   <div id="floor-bar" class="floor-bar hidden"></div>
@@ -256,6 +257,11 @@
   </div>
   <div id="items-body" class="iu-body"></div>
   <div id="keep-body" class="iu-body hidden"></div>
+</section>
+
+<!-- ============ 改枪优化（内嵌 tarkov-weapon-optimizer，MIT，见 optimizer/NOTICE.txt） ============ -->
+<section id="opt-view" class="opt-view hidden">
+  <iframe id="opt-frame" class="opt-frame" title="改枪优化" data-src="./optimizer/index.html"></iframe>
 </section>
 
 <div id="detail" class="detail hidden"></div>

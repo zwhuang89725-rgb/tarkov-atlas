@@ -1,0 +1,33 @@
+tarkov-weapon-optimizer（改枪优化）—— 内嵌的第三方子应用
+================================================================
+
+来源   : https://github.com/AhaiMk01/tarkov-weapon-optimizer
+版本   : v3.8.0（commit f7b68cb）
+许可   : MIT License, Copyright (c) 2026 Ahai
+构建   : 用 `npx vite build --base ./` 产出，源码未改动（只改了 base 为相对路径）
+改动   : index.html 加了一行 `<script src="./lang-default.js">`（没存过语言时默认中文），
+         其余产物原样。另加本说明文件。
+说明   : 该工具完全在浏览器内运行（DP + HiGHS WebAssembly），武器数据运行时从
+         tarkov.dev 的 JSON API 拉取并缓存在 IndexedDB（TTL 1 小时），因此需要联网。
+
+MIT License
+
+Copyright (c) 2026 Ahai
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
