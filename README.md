@@ -72,7 +72,7 @@ cd desktop && npm install && npm start
 | 物品用途 | 物品页「用途总览」：反查一件东西是哪个设施哪一级要几个、又被哪些任务要，还需数量跟着任务完成度与藏身处等级实时扣减 |
 | 要不要留 | 物品页子分类：搜任何物品给「建议留下 / 看你自己 / 可以卖掉」结论 —— 任务与藏身处缺口（按你自己进度扣减）、藏身处配方（214 条）、商人兑换（888 条）、跳蚤均价与等级门槛一起算 |
 | 价格自动刷新 | 跳蚤价格全走公开 HTTP（`json.tarkov.dev` 全量 items，只取 5 个价格字段），**不读游戏内存**。桌面版启动 20 秒后静默检查、24 小时刷一次，存 `%APPDATA%\tarkov-atlas\prices.json`；详情页显示「更新于 X」并可手动刷新。网页版由 systemd 定时器每天 06:15 只重写 `keep.json` 的价格段 |
-| 改枪优化 | 顶部「改枪优化」页签内嵌 [tarkov-weapon-optimizer](https://github.com/AhaiMk01/tarkov-weapon-optimizer)（MIT，v3.8.0，见 `web/optimizer/NOTICE.txt`，页内 iframe 本地加载、不走外链）：选枪 → 调权重/硬约束 → 前沿 DP + HiGHS(WASM) 求最优配装，带权衡曲线与枪匠任务。数据实时取 tarkov.dev（需联网，IndexedDB 缓存 1 小时）；首次打开默认中文 |
+| 改枪优化 | 顶部「改枪优化」页签内嵌 [tarkov-weapon-optimizer](https://github.com/AhaiMk01/tarkov-weapon-optimizer)（MIT，v3.8.0，**作者 [AhaiMk01](https://github.com/AhaiMk01)，感谢分享**；见 `web/optimizer/NOTICE.txt`，页内 iframe 本地加载、不走外链）：选枪 → 调权重/硬约束 → 前沿 DP + HiGHS(WASM) 求最优配装，带权衡曲线与枪匠任务。数据实时取 tarkov.dev（需联网，IndexedDB 缓存 1 小时）；首次打开默认中文 |
 | 中文 | 任务名/描述/商人取 tarkov.dev 中文数据集；撤离点名取游戏本体简中 locale |
 
 ### 只画「进行中」的任务点位
@@ -223,10 +223,23 @@ scripts/sync-windows.sh  把构建结果同步到另一台 Windows（可选）
   对应任务页（打游戏时能跟地图并排对照），旁边的 ↘↗ 按钮则交给默认浏览器，站内链接在本窗口跳转、
   站外链接自动外跳，详见「攻略窗口」一节；
   `config/eft_points.json` 的刷新点位置取自该站标注，坐标换算与世界坐标校准由本项目完成
+- **改枪优化**：内嵌 [tarkov-weapon-optimizer](https://github.com/AhaiMk01/tarkov-weapon-optimizer) v3.8.0
+  （**MIT**，© 2026 Ahai / [AhaiMk01](https://github.com/AhaiMk01)）：用 `vite build --base ./` 重新构建后随包分发，
+  `web/optimizer/NOTICE.txt` 保留了原许可与来源；它的武器数据同样运行时取自 tarkov.dev
 - **游戏内容**：Escape from Tarkov 及其素材版权归 Battlestate Games。本项目为非官方工具，
   与本作开发/发行方无关，不含任何游戏内实景截图与客户端资源
 
 第三方组件的完整许可见 `NOTICE.md`。
+
+## 致谢
+
+- **[AhaiMk01](https://github.com/AhaiMk01) · [tarkov-weapon-optimizer](https://github.com/AhaiMk01/tarkov-weapon-optimizer)**：
+  「改枪优化」页签是直接内嵌了他的开源项目（v3.8.0，MIT）——前沿 DP、HiGHS 求解、帕累托权衡、
+  枪匠任务这些活全是作者做的，本项目只做了内嵌（改相对路径构建 + 默认中文）。
+  原项目在线可用版：<https://ahaimk01.github.io/tarkov-weapon-optimizer/>，好用请去 star ⭐
+- **[Tarkov.dev](https://tarkov.dev/)**：任务 / 物品 / 地图 / 价格数据
+- **[eftarkov 中文 Wiki](https://www.eftarkov.com)**（[大傻](https://space.bilibili.com/393480563)）：攻略、刷新点、剧情数据
+- **[Shebuka / tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps)**：SVG 底图
 
 ## 免责
 

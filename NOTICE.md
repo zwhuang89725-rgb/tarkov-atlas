@@ -53,6 +53,17 @@
 - 本项目为**非官方**爱好者工具，与 Battlestate Games 无任何隶属或授权关系
 - 不包含游戏客户端文件、不包含游戏内实景截图、不读取游戏内存或注入进程
 
+## 8. tarkov-weapon-optimizer（「改枪优化」页签，内嵌）
+
+- 作者：**AhaiMk01** ｜ 仓库：https://github.com/AhaiMk01/tarkov-weapon-optimizer
+- 许可：**MIT License**，Copyright (c) 2026 Ahai
+- 本项目使用：原项目 Web 版 **v3.8.0**（commit f7b68cb）的构建产物，随仓库分发于 `web/optimizer/`
+  - 改动仅两处：`npx vite build --base ./`（绝对 base 换成相对路径）+ 新增 `lang-default.js`（默认中文）
+  - 原许可与来源说明见 `web/optimizer/NOTICE.txt`
+  - 它的武器/配件数据同样是运行时从 `json.tarkov.dev` 获取（本项目不打包其数据）；枪械图片由 tarkov.dev 提供，
+    游戏素材版权归 Battlestate Games
+- 感谢作者把这么好用的求解器开源出来
+
 ---
 
 如果你要基于本项目做二次开发并公开分发，请保留本文件与上述署名，并遵守 SVG 底图的
